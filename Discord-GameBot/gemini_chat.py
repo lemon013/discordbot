@@ -16,6 +16,7 @@ import unicodedata
 import aiohttp
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from groq_api import MODELS as GROQ_MODELS, DEFAULT_MODEL as GROQ_DEFAULT_MODEL
 
 API_ROOT = 'https://generativelanguage.googleapis.com/v1beta'
@@ -118,14 +119,14 @@ def chiffon_answer(answer: str, question: str = '') -> tuple[str, bool]:
 
 HELP = (
     '**シフォン（AI）**\n'
-    '`/ai chat 質問` または `@Bot 質問`\n'
-    '`/ai settings` 現在の設定\n'
-    '`/ai models` 利用可能なモデル一覧（無料とは限りません）\n'
-    '`/ai reset` このチャンネルの会話履歴を削除（サーバー管理者）\n'
+    '`/user ai chat 質問` または `@Bot 質問`\n'
+    '`/user ai settings` 現在の設定\n'
+    '`/user ai models` 利用可能なモデル一覧（無料とは限りません）\n'
+    '`/admin ai reset` このチャンネルの会話履歴を削除（サーバー管理者）\n'
     '**設定変更（サーバー管理者）**\n'
-    '`/ai model モデルID`\n'
-    'キャラ設定はシフォン専用で固定されています。`/ai prompt` では変更できません。\n'
-    '`/ai reasoning auto|off|minimal|low|medium|high`\n'
+    '`/admin ai model モデルID`\n'
+    'キャラ設定はシフォン専用で固定されています。`/admin ai prompt` では変更できません。\n'
+    '`/admin ai reasoning auto|off|minimal|low|medium|high`\n'
     '思考設定の対応範囲はモデルにより異なります。\n'
     'AIへの質問と直近の会話履歴は、設定した接続先（GoogleまたはGroq）に送信されます。'
 )
@@ -247,10 +248,10 @@ class GeminiChat:
                                                headers={'x-goog-api-key': api_key}, json=payload) as response:
                         if response.status != 200:
                             messages = {
-                                400: 'モデル・思考レベルの組み合わせ、または入力内容が無効です。/ai reasoning auto でもう一度試してください。',
+                                400: 'モデル・思考レベルの組み合わせ、または入力内容が無効です。/admin ai reasoning auto でもう一度試してください。',
                                 401: 'Gemini APIキーの認証に失敗しました。Botの環境変数・設定を確認してください。',
                                 403: 'Gemini APIへのアクセスが拒否されました。キーの権限・利用地域などを確認してください。',
-                                404: 'モデルが見つかりません。/ai models で利用可能なIDを確認してください。',
+                                404: 'モデルが見つかりません。/user ai models で利用可能なIDを確認してください。',
                                 429: 'Geminiの利用上限に達しました。しばらく待ってから試してください。日次上限の場合はリセットまで利用できません。',
                             }
                             raise AIError(messages.get(response.status, f'Gemini側でエラーが発生しました（HTTP {response.status}）。後で試してください。'))
@@ -298,7 +299,7 @@ class GeminiChat:
     async def chat(self, message, question):
         question = question.strip()
         if not question:
-            await self.send(message, '質問を入力してください。例：`/ai chat こんにちは`')
+            await self.send(message, '質問を入力してください。例：`/user ai chat こんにちは`')
             return
         if len(question) > 6000:
             raise AIError('質問は6000文字以内にしてください。')
@@ -383,7 +384,7 @@ class GeminiChat:
                 if s['provider'] == 'groq' and model not in GROQ_MODELS:
                     raise AIError('GroqのモデルIDは openai/gpt-oss-20b / openai/gpt-oss-120b です。')
                 if s['provider'] == 'gemini' and not re.fullmatch(r'gemini-[A-Za-z0-9.\-]{1,100}', model):
-                    raise AIError('正しいGeminiモデルIDを指定してください。/ai models で確認できます。')
+                    raise AIError('正しいGeminiモデルIDを指定してください。/user ai models で確認できます。')
                 s['model'], s['reasoning'] = model, 'auto'
             else:
                 value = value.lower()
@@ -435,7 +436,8 @@ class GeminiChat:
 
 def register_gemini(bot):
     service = GeminiChat(bot)
-    group = app_commands.Group(name='ai', description='シフォンと会話・AIの設定', guild_only=True)
+    group = get_subgroup(bot, 'user', 'ai', 'シフォンとの会話・AI機能')
+    admin_ai = get_subgroup(bot, 'admin', 'ai', 'AI機能の管理設定')
 
     @group.command(name='chat', description='シフォンとお話しします')
     @app_commands.describe(question='AIに聞きたいこと')
@@ -454,20 +456,23 @@ def register_gemini(bot):
     async def ai_models(interaction: discord.Interaction):
         await service.invoke(interaction, 'models')
 
-    @group.command(name='model', description='AIモデルを変更します（サーバー管理者）')
+    @admin_ai.command(name='model', description='AIモデルを変更します（サーバー管理者）')
     @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(model='接続先に対応するモデルID（Groq例：openai/gpt-oss-20b）')
     async def ai_model(interaction: discord.Interaction, model: str):
         await service.invoke(interaction, 'model', model)
 
-    @group.command(name='prompt', description='シフォンの設定が固定されていることを案内します')
+    @admin_ai.command(name='prompt', description='シフォンの設定が固定されていることを案内します')
     @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(text='互換性用の項目。入力内容によらずキャラ設定は変更できません')
     async def ai_prompt(interaction: discord.Interaction, text: str):
         await service.invoke(interaction, 'prompt', text)
 
-    @group.command(name='reasoning', description='思考レベルを変更します（サーバー管理者）')
+    @admin_ai.command(name='reasoning', description='思考レベルを変更します（サーバー管理者）')
     @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(level='モデルが対応する思考レベルを選択')
     @app_commands.choices(level=[
         app_commands.Choice(name='auto（モデル標準）', value='auto'),
@@ -480,11 +485,11 @@ def register_gemini(bot):
     async def ai_reasoning(interaction: discord.Interaction, level: str):
         await service.invoke(interaction, 'reasoning', level)
 
-    @group.command(name='reset', description='このチャンネルの会話履歴を削除します（サーバー管理者）')
+    @admin_ai.command(name='reset', description='このチャンネルの会話履歴を削除します（サーバー管理者）')
     @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def ai_reset(interaction: discord.Interaction):
         await service.invoke(interaction, 'reset')
 
-    bot.tree.add_command(group)
     bot.add_listener(service.on_message, 'on_message')
     return service
