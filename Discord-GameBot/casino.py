@@ -14,6 +14,7 @@ import time
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from storage import database_path, mark_initialized
 
 log = logging.getLogger(__name__)
@@ -324,13 +325,13 @@ class Casino:
                     for row in rows) or 'まだ履歴がありません。')
             else:
                 text = ('**🎰 カジノ / 💎ジュエル**\n初期残高：0ジュエル。デイリー：500ジュエル（日本時間0時更新）。\n'
-                        '`/jewel balance` 残高 / `/jewel daily` デイリー / `/jewel history` 履歴\n'
-                        '`/jewel leaderboard` ランキング / `/jewel edit` 管理者編集 / `/gift` ジュエルを送る\n'
-                        '`/casino slot`：3つ揃い 💎50倍 / ⭐20倍 / 🔔15倍 / 🍒10倍 / 🍇8倍 / 🍋5倍。2つ揃いは1.25倍（端数切り上げ）。\n'
-                        '`/casino coinflip`：表・裏を当てると2倍。\n'
-                        '`/casino dice`：1〜6を当てると6倍。\n'
-                        '`/casino highlow`：1〜13の2枚目が1枚目より高いか低いかを予想。当たりは13/6倍（約2.17倍）。同値は外れ。\n'
-                        '`/casino blackjack`：ヒット・スタンドで21を目指す。通常勝利2.25倍（端数切り上げ）、最初の21は2.5倍、引き分けは返却。\n'
+                        '`/user jewel balance` 残高 / `/user jewel daily` デイリー / `/user jewel history` 履歴\n'
+                        '`/user jewel leaderboard` ランキング / `/admin jewel edit` 管理者編集 / `/user jewel gift` ジュエルを送る\n'
+                        '`/user casino slot`：3つ揃い 💎50倍 / ⭐20倍 / 🔔15倍 / 🍒10倍 / 🍇8倍 / 🍋5倍。2つ揃いは1.25倍（端数切り上げ）。\n'
+                        '`/user casino coinflip`：表・裏を当てると2倍。\n'
+                        '`/user casino dice`：1〜6を当てると6倍。\n'
+                        '`/user casino highlow`：1〜13の2枚目が1枚目より高いか低いかを予想。当たりは13/6倍（約2.17倍）。同値は外れ。\n'
+                        '`/user casino blackjack`：ヒット・スタンドで21を目指す。通常勝利2.25倍（端数切り上げ）、最初の21は2.5倍、引き分けは返却。\n'
                         '賭け金：10〜10,000。倍率は賭け金を含む払い戻しで、原則小数点以下切り捨て。外れは0。\n'
                         'ジュエルはこのサーバー内のゲーム用通貨です。')
             await interaction.edit_original_response(content=text, allowed_mentions=discord.AllowedMentions.none())
@@ -343,8 +344,9 @@ class Casino:
 
 def register_casino(bot):
     service = Casino(bot)
-    casino = app_commands.Group(name='casino', description='💎ジュエルで遊ぶカジノ', guild_only=True)
-    jewel = app_commands.Group(name='jewel', description='💎ジュエルの残高・報酬', guild_only=True)
+    casino = get_subgroup(bot, 'user', 'casino', 'ジュエルで遊ぶカジノ')
+    jewel = get_subgroup(bot, 'user', 'jewel', 'ジュエルの残高・報酬')
+    admin_jewel = get_subgroup(bot, 'admin', 'jewel', 'ジュエルの管理')
 
     @casino.command(name='help', description='カジノの遊び方・配当を表示します')
     async def help_command(interaction: discord.Interaction):
@@ -388,13 +390,14 @@ def register_casino(bot):
     async def leaderboard(interaction: discord.Interaction):
         await service.execute(interaction, 'leaderboard')
 
-    @jewel.command(name='edit', description='ジュエルを加算・減算・指定します（サーバー管理者）')
+    @admin_jewel.command(name='edit', description='ジュエルを加算・減算・指定します（サーバー管理者）')
     @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.choices(mode=[app_commands.Choice(name='加算', value='add'), app_commands.Choice(name='減算', value='subtract'), app_commands.Choice(name='指定', value='set')])
     async def edit(interaction: discord.Interaction, mode: str, amount: app_commands.Range[int, 0, 1000000000], member: discord.Member | None = None):
         await service.execute(interaction, 'edit', mode=mode, amount=amount, member=member)
 
-    @bot.tree.command(name='gift', description='相手に💎ジュエルを送ります')
+    @jewel.command(name='gift', description='相手に💎ジュエルを送ります')
     @app_commands.guild_only()
     @app_commands.describe(member='送り先のメンバー', amount='送るジュエル（1〜10億）')
     async def gift(interaction: discord.Interaction, member: discord.Member, amount: app_commands.Range[int, 1, 1000000000]):
@@ -404,6 +407,4 @@ def register_casino(bot):
     register_blackjack(bot, casino, service.store)
     from give import register_give
     register_give(bot, service.store, jewel)
-    bot.tree.add_command(casino)
-    bot.tree.add_command(jewel)
     return service
