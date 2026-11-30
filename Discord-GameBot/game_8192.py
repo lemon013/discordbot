@@ -6,6 +6,7 @@ import uuid
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from solo_rewards import reward_solo, step_xp
 
 log = logging.getLogger(__name__)
@@ -134,7 +135,8 @@ class Game8192View(discord.ui.View):
 def register_8192(bot):
     games = {}
 
-    @bot.tree.command(name='8192game', description='1/8192の確率に挑戦！成功でXP、クリアで3レベル＋3000ジュエル')
+    group = get_group(bot, 'game', '対戦・ミニゲーム')
+    @group.command(name='8192game', description='1/8192の確率に挑戦！成功でXP、クリアで3レベル＋3000ジュエル')
     @app_commands.guild_only()
     async def start(interaction: discord.Interaction):
         await interaction.response.defer(thinking=True)
@@ -151,7 +153,7 @@ def register_8192(bot):
             game.close()
             view.stop()
             raise
-    alias = app_commands.Command(name='8192games', description='1/8192ゲーム（/8192game と同じ）', callback=start.callback)
+    alias = app_commands.Command(name='8192games', description='1/8192ゲーム（/game 8192game と同じ）', callback=start.callback)
     alias.guild_only = True
-    bot.tree.add_command(alias)
+    group.add_command(alias)
     return games
