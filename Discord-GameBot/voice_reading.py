@@ -20,6 +20,7 @@ import unicodedata
 import aiohttp
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 
 from sound import SoundError, MAX_BYTES
 from storage import database_path
@@ -111,7 +112,7 @@ class Providers:
             return await self.quest.synthesize(text, voice)
         catalog = await self.voices(provider)
         if voice not in catalog:
-            raise SoundError('保存した声が見つかりません。/voice change で選び直してください。')
+            raise SoundError('保存した声が見つかりません。/vc read change で選び直してください。')
         if provider == 'voicevox':
             query = json.loads(await self.request('POST', self.base + '/audio_query',
                                                   params={'text': text, 'speaker': voice}))
@@ -296,7 +297,7 @@ class Reading:
                 if time.monotonic() - last > 60:
                     self.cooldowns[guild.id] = time.monotonic()
                     try:
-                        await message.channel.send('読み上げ音声を生成できませんでした。/voice change の音声設定と音声サービスの設定を確認してください。', allowed_mentions=discord.AllowedMentions.none())
+                        await message.channel.send('読み上げ音声を生成できませんでした。/vc read change の音声設定と音声サービスの設定を確認してください。', allowed_mentions=discord.AllowedMentions.none())
                     except discord.DiscordException:
                         pass
 
@@ -310,7 +311,8 @@ class Reading:
 
 def register_voice(bot, sound):
     service = Reading(bot, sound)
-    group = app_commands.Group(name='voice', description='VCチャットの読み上げと設定', guild_only=True)
+    group = get_subgroup(bot, 'vc', 'read', 'VCチャットの読み上げ')
+    admin_vc = get_subgroup(bot, 'admin', 'vc', 'VC機能の管理設定')
 
     async def run(interaction, operation):
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -331,7 +333,7 @@ def register_voice(bot, sound):
             service.channel(interaction)
             await service.halt(interaction.guild.id)
             service.hub.arm_idle(interaction.guild)
-            return '読み上げと待機文を停止しました。/voice join で再開できます。'
+            return '読み上げと待機文を停止しました。/vc read join で再開できます。'
         await run(interaction, op)
 
     @group.command(name='leave', description='読み上げ・音楽を停止してVCから退出します')
@@ -400,12 +402,12 @@ def register_voice(bot, sound):
     @group.command(name='characters', description='選べる読み上げキャラクターを一覧表示します')
     async def character_list(interaction: discord.Interaction):
         text = '\n'.join(f'{entry["name"]}（{len(entry["styles"])}スタイル）' for entry in CHARACTERS.values())
-        await interaction.response.send_message(short_display(f'キャラクター候補：{len(CHARACTERS)}人\n{text}\n\n/voice change のcharacter欄に名前を入力して選べます。APIの提供状況により使えない候補があります。'), ephemeral=True,
+        await interaction.response.send_message(short_display(f'キャラクター候補：{len(CHARACTERS)}人\n{text}\n\n/vc read change のcharacter欄に名前を入力して選べます。APIの提供状況により使えない候補があります。'), ephemeral=True,
                                                 allowed_mentions=discord.AllowedMentions.none())
 
     @group.command(name='credits', description='音声クレジットと各キャラクターの利用規約を表示します')
     async def credit_list(interaction: discord.Interaction):
-        await interaction.response.send_message('音声クレジット・各キャラクターの利用規約は、添付の一覧をご確認ください。\nBotのプロフィールには「読み上げ：VOICEVOX／クレジット・利用規約は /voice credits を参照」と掲載できます。',
+        await interaction.response.send_message('音声クレジット・各キャラクターの利用規約は、添付の一覧をご確認ください。\nBotのプロフィールには「読み上げ：VOICEVOX／クレジット・利用規約は /vc read credits を参照」と掲載できます。',
             file=discord.File(io.BytesIO(credits_text().encode('utf-8')), filename='voice-credits.txt'),
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
@@ -424,7 +426,9 @@ def register_voice(bot, sound):
             return short_display('\n'.join(lines) or '参加者はいません。')
         await run(interaction, op)
 
-    @group.command(name='volume', description='音楽・読み上げ・サウンドボードの音量を変更します（管理者）')
+    @admin_vc.command(name='volume', description='音楽・読み上げ・サウンドボードの音量を変更します（管理者）')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def volume(interaction: discord.Interaction, music: app_commands.Range[int, 0, 100] | None = None,
                      reading: app_commands.Range[int, 0, 100] | None = None, board: app_commands.Range[int, 0, 100] | None = None):
         async def op():
@@ -441,7 +445,9 @@ def register_voice(bot, sound):
         await asyncio.to_thread(service.store.put, 'guild', guild_id, config)
         service.configs[guild_id] = config
 
-    @group.command(name='duck', description='読み上げ中に音楽を小さくする設定を変更します（管理者）')
+    @admin_vc.command(name='duck', description='読み上げ中に音楽を小さくする設定を変更します（管理者）')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def duck(interaction: discord.Interaction, enabled: bool, volume: app_commands.Range[int, 0, 100] = 30):
         async def op():
             service.admin(interaction)
@@ -474,7 +480,9 @@ def register_voice(bot, sound):
             return f'待機文を{count}件消去しました。'
         await run(interaction, op)
 
-    @group.command(name='settings', description='読み上げ対象を設定・表示します（変更は管理者）')
+    @admin_vc.command(name='settings', description='読み上げ対象を設定・表示します（変更は管理者）')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.choices(urls=[app_commands.Choice(name='省略', value='omit'), app_commands.Choice(name='リンクと読む', value='label'), app_commands.Choice(name='そのまま読む', value='read')])
     async def settings(interaction: discord.Interaction, names: bool | None = None, urls: str | None = None,
                        emoji: bool | None = None, attachments: bool | None = None, bots: bool | None = None,
@@ -491,9 +499,11 @@ def register_voice(bot, sound):
                     f'添付：{config["attachments"]}／Bot：{config["bots"]}／上限：{config["max_chars"]}文字\n{CREDIT}')
         await run(interaction, op)
 
-    dictionary = app_commands.Group(name='dictionary', description='読み方辞書（変更は管理者）', parent=group)
+    dictionary = get_subgroup(bot, 'admin', 'dictionary', '読み方辞書の管理')
 
     @dictionary.command(name='add', description='単語の読み方を登録します（管理者）')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def add_word(interaction: discord.Interaction, word: app_commands.Range[str, 1, 40], reading: app_commands.Range[str, 1, 80]):
         async def op():
             service.admin(interaction)
@@ -506,6 +516,8 @@ def register_voice(bot, sound):
         await run(interaction, op)
 
     @dictionary.command(name='remove', description='単語の読み方を削除します（管理者）')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def remove_word(interaction: discord.Interaction, word: str):
         async def op():
             service.admin(interaction)
@@ -516,14 +528,17 @@ def register_voice(bot, sound):
         await run(interaction, op)
 
     @dictionary.command(name='list', description='登録済みの読み方を表示します')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def list_words(interaction: discord.Interaction):
         async def op():
             data = service.store.get('dictionary', interaction.guild.id, {})
             return short_display(discord.utils.escape_markdown('\n'.join(f'{key} → {value}' for key, value in data.items()))) or '辞書は空です。'
         await run(interaction, op)
 
-    bot.tree.add_command(group)
-    @group.command(name='diagnose', description='MWSのメモリ・実行環境を確認します（管理者）')
+    @admin_vc.command(name='diagnose', description='MWSのメモリ・実行環境を確認します（管理者）')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def diagnose(interaction: discord.Interaction):
         async def op():
             service.admin(interaction)
