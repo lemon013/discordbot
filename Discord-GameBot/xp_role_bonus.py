@@ -6,6 +6,7 @@ import logging
 import sqlite3
 
 import discord
+from command_groups import get_subgroup
 from discord import app_commands
 
 log = logging.getLogger(__name__)
@@ -106,7 +107,7 @@ async def remember_roles(bot, guild, user_id, member=None):
 
 def register_xp_bonus(bot, leveling):
     store = leveling.store.bonuses
-    group = app_commands.Group(name='xpbonus', description='ロールごとの獲得XP加算率を設定・確認します', guild_only=True)
+    group = get_subgroup(bot, 'admin', 'xpbonus', 'ロール別XP加算の設定と確認')
 
     async def edit(interaction, role, percent=None):
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -127,16 +128,19 @@ def register_xp_bonus(bot, leveling):
             text = str(exc)
         await interaction.edit_original_response(content=text, allowed_mentions=discord.AllowedMentions.none())
 
-    @group.command(name='set', description='ロールのXP加算率を5％刻みで設定します（管理者）')
+@group.command(name='set', description='ロールのXP加算率を5％刻みで設定します（管理者）')
+    @app_commands.default_permissions(manage_guild=True)
     @app_commands.describe(role='対象ロール', percent='5〜1000％、5の倍数。例：20なら獲得XP＋20％')
     async def set_bonus(interaction: discord.Interaction, role: discord.Role, percent: app_commands.Range[int, 5, 1000]):
         await edit(interaction, role, percent)
 
-    @group.command(name='remove', description='ロールのXP加算設定を削除します（管理者）')
+@group.command(name='remove', description='ロールのXP加算設定を削除します（管理者）')
+    @app_commands.default_permissions(manage_guild=True)
     async def remove(interaction: discord.Interaction, role: discord.Role):
         await edit(interaction, role)
 
-    @group.command(name='list', description='XPが加算されるロールと加算率の一覧を表示します')
+@group.command(name='list', description='XPが加算されるロールと加算率の一覧を表示します')
+    @app_commands.default_permissions(manage_guild=True)
     async def listing(interaction: discord.Interaction, page: app_commands.Range[int, 1, 1000] = 1):
         await interaction.response.defer(thinking=True)
         rows = await asyncio.to_thread(store.list, interaction.guild_id)
@@ -152,7 +156,6 @@ def register_xp_bonus(bot, leveling):
             await asyncio.to_thread(store.remember, after.guild.id, after.id, member_roles(after))
 
     bot.add_listener(on_member_update, 'on_member_update')
-    bot.tree.add_command(group)
 
 
 class RankBonusView(discord.ui.View):
@@ -177,7 +180,7 @@ class RankBonusView(discord.ui.View):
     async def interaction_check(self, interaction):
         if interaction.user.id == self.owner:
             return True
-        await interaction.response.send_message('自分で /rank を実行して操作してください。', ephemeral=True)
+        await interaction.response.send_message('自分で /user rank を実行して操作してください。', ephemeral=True)
         return False
 
     @discord.ui.button(label='前のロール', style=discord.ButtonStyle.secondary)
