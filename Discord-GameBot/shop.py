@@ -15,6 +15,7 @@ import time
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from discord.ext import tasks
 
 from casino import CasinoStore, CasinoError
@@ -84,7 +85,7 @@ class ShopStore:
     def buy(self, guild_id, user_id, event_id, item_id, quantity=1):
         item = ITEMS.get(item_id)
         if item is None:
-            raise ShopError('商品が見つかりません。/shop を開き直してください。')
+            raise ShopError('商品が見つかりません。/user jewel shop を開き直してください。')
         if type(quantity) is not int or not 1 <= quantity <= 50 or (item['kind'] != 'ticket' and quantity != 1):
             raise ShopError('チケットの購入枚数は1～50枚の整数で指定してください。')
         with closing(self.casino.connect()) as db, db:
@@ -200,7 +201,7 @@ class ShopService:
             equipped = item['id'] in profile['active'].values()
             suffix = '【装備中】' if equipped else '【購入済み・装備無料】' if owned else ''
             embed.add_field(name=f"{item['name']} — 💎 {item['price']:,} {suffix}", value=item['description'], inline=False)
-        embed.set_footer(text='音・歓迎文は各1つ装備。Minecraft反映にはPCブリッジとPC Botでの/linkが必要です。')
+        embed.set_footer(text='音・歓迎文は各1つ装備。Minecraft反映にはPCブリッジとPC Botでの/mc linkが必要です。')
         return embed
 
     async def purchase(self, interaction, item_id, *, page=0, quantity=1):
@@ -217,7 +218,7 @@ class ShopService:
         if item['kind'] == 'xp':
             message += f'\n獲得XP：＋{result["xp"]:,} XP（ロール加算込み）'
         if item['kind'] == 'ticket':
-            message += f'\n🎟️ スペシャルチケット +{result["tickets"]}枚（/ticket balance で確認）'
+            message += f'\n🎟️ スペシャルチケット +{result["tickets"]}枚（/user ticket balance で確認）'
         profile = await asyncio.to_thread(self.store.profile, interaction.guild_id, interaction.user.id)
         await interaction.edit_original_response(content=message, embed=self.board(profile, item['kind'], page), view=ShopView(self, interaction.user.id, profile, category=item['kind'], page=page),
                                                  allowed_mentions=discord.AllowedMentions.none())
@@ -243,13 +244,13 @@ class OwnedView(discord.ui.View):
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.owner or interaction.guild is None:
-            await interaction.response.send_message('このショップを操作できるのは開いた本人だけです。/shop で自分のショップを開いてください。', ephemeral=True)
+            await interaction.response.send_message('このショップを操作できるのは開いた本人だけです。/user jewel shop で自分のショップを開いてください。', ephemeral=True)
             return False
         return True
 
     async def on_error(self, interaction, error, item):
         log.error('Shop interaction failed: %s', type(error).__name__)
-        text = 'ショップの処理に失敗しました。再購入前に /jewel history と /rank を確認してください。'
+        text = 'ショップの処理に失敗しました。再購入前に /user jewel history と /user rank を確認してください。'
         if interaction.response.is_done():
             await interaction.followup.send(text, ephemeral=True)
         else:
@@ -361,7 +362,7 @@ class ConfirmView(OwnedView):
 
 def register_shop(bot):
     service = ShopService(bot)
-    @bot.tree.command(name='shop', description='💎ジュエルでXP・Minecraft参加演出を購入します')
+    @get_subgroup(bot, 'user', 'jewel', 'ジュエルとショップ').command(name='shop', description='💎ジュエルでXP・Minecraft参加演出を購入します')
     @app_commands.guild_only()
     async def shop(interaction: discord.Interaction):
         if interaction.guild is None:
