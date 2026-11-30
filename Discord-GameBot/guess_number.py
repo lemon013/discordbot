@@ -3,6 +3,7 @@ import secrets
 import uuid
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from party_rewards import reward_party
 
 
@@ -71,7 +72,7 @@ class Game(discord.ui.View):
             f'範囲：{self.low}〜{self.high}／誤差：±{self.tolerance}／許容不正解：{self.misses}人\n'
             f'参加者：{len(self.players)}人（2〜20人）\n'+ '\n'.join(f'<@{uid}>' for uid in self.players)+
             '\n自分の数字は非公開。他の人の数字をDMで配ります。ヒントを出し合って自分の数字を予想！\n'
-            '募集主が /guess number を再実行すると回答受付へ進みます。\n成功：全員100ジュエル＋10XP／失敗：全員50ジュエル＋5XP'))
+            '募集主が /game guess number を再実行すると回答受付へ進みます。\n成功：全員100ジュエル＋10XP／失敗：全員50ジュエル＋5XP'))
     @discord.ui.button(label='参加／退出',style=discord.ButtonStyle.success)
     async def join(self,interaction,button):
         if self.phase!='recruit' or interaction.user.bot:
@@ -108,7 +109,7 @@ class Game(discord.ui.View):
         self.numbers=numbers
         self.phase='discussion'
         await self.board.edit(view=None)
-        await self.channel.send('🔢 DM配布完了！ヒントを出し合ってください。募集主が `/guess number` を再実行すると予想入力に進みます。')
+        await self.channel.send('🔢 DM配布完了！ヒントを出し合ってください。募集主が `/game guess number` を再実行すると予想入力に進みます。')
         await interaction.edit_original_response(content='開始しました。')
     @discord.ui.button(label='予想を入力',style=discord.ButtonStyle.primary)
     async def answer(self,interaction,button):
@@ -128,7 +129,7 @@ class Game(discord.ui.View):
 
 def register_guess(bot):
     games={}
-    group=app_commands.Group(name='guess',description='みんなで数字当て',guild_only=True)
+    group=get_subgroup(bot, 'game', 'guess', 'みんなで数字当て')
     @group.command(name='number',description='数字当てを募集／回答受付へ進めます')
     async def number(interaction:discord.Interaction):
         game=games.get(interaction.guild_id)
@@ -143,4 +144,3 @@ def register_guess(bot):
             for child in game.children:child.disabled=child is not game.answer
             await interaction.response.send_message('全員、ボタンから自分の数字を予想してください。全員の回答が揃うと結果を公開します。',view=game)
         else:await interaction.response.send_message('現在のボードを使用してください。',ephemeral=True)
-    bot.tree.add_command(group)

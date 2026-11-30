@@ -13,6 +13,7 @@ import time
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from discord.ext import tasks
 from storage import database_path, mark_initialized
 from xp_role_bonus import BonusStore, apply_bonus, member_roles
@@ -464,25 +465,32 @@ class Leveling:
 def register_leveling(bot):
     service = Leveling(bot)
 
-    @bot.tree.command(name='rank', description='自分またはメンバーのレベル・XPを確認します')
+    user_group = get_group(bot, 'user', 'ユーザー情報とランキング')
+    admin_level = get_subgroup(bot, 'admin', 'level', 'レベル設定・編集')
+    admin_xp = get_subgroup(bot, 'admin', 'xp', 'XP編集')
+
+    @user_group.command(name='rank', description='自分またはメンバーのレベル・XPを確認します')
     @app_commands.guild_only()
     @app_commands.describe(member='確認するメンバー（省略で自分）')
     async def rank(interaction: discord.Interaction, member: discord.Member | None = None):
         await service.rank(interaction, member)
 
-    @bot.tree.command(name='leaderboard', description='サーバーのレベルランキングを表示します')
+    @user_group.command(name='leaderboard', description='サーバーのレベルランキングを表示します')
     @app_commands.guild_only()
     async def leaderboard(interaction: discord.Interaction, page: app_commands.Range[int, 1, 1000] = 1):
         await service.leaderboard(interaction, page)
 
-    group = app_commands.Group(name='level', description='レベリングの管理者設定', guild_only=True,
-                               default_permissions=discord.Permissions(manage_guild=True))
+    group = admin_level
 
     @group.command(name='settings', description='レベリング設定を確認します')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def settings(interaction: discord.Interaction):
         await service.configure(interaction)
 
     @group.command(name='configure', description='獲得XP・必要XP・有効無効を変更します')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(text_xp_min='1発言の最小XP（既定5）', text_xp_max='1発言の最大XP（既定15。両方0で無効）', voice_xp='VC1分のXP（0で無効）',
                            cooldown='テキストXPを付与する間隔（秒）', base_xp='最初のレベルアップに必要なXP',
                            step_xp='レベルごとに追加で必要なXP', enabled='レベリング全体の有効無効', notifications='レベルアップ通知')
@@ -499,6 +507,8 @@ def register_leveling(bot):
         await service.configure(interaction, changes)
 
     @group.command(name='notify', description='レベルアップ通知先を指定します。省略で既定に戻します')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def notify(interaction: discord.Interaction, channel: discord.TextChannel | None = None):
         await service.configure(interaction, {'notify_channel': channel.id if channel else None})
 
@@ -509,16 +519,19 @@ def register_leveling(bot):
     ]
 
     @group.command(name='edit', description='メンバーのレベルを加算・減算・指定します')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(mode='編集方法', amount='レベル数（0〜100）', member='対象メンバー（省略で自分）')
     @app_commands.choices(mode=choices)
     async def level_edit(interaction: discord.Interaction, mode: str,
                          amount: app_commands.Range[int, 0, 100], member: discord.Member | None = None):
         await service.edit(interaction, 'level', mode, amount, member)
 
-    xp_group = app_commands.Group(name='xp', description='管理者用XP編集', guild_only=True,
-                                   default_permissions=discord.Permissions(manage_guild=True))
+    xp_group = admin_xp
 
     @xp_group.command(name='edit', description='メンバーのXPを加算・減算・指定します')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(mode='編集方法', amount='XP数（0〜1000000000）', member='対象メンバー（省略で自分）')
     @app_commands.choices(mode=choices)
     async def xp_edit(interaction: discord.Interaction, mode: str,
@@ -527,8 +540,6 @@ def register_leveling(bot):
 
     from xp_role_bonus import register_xp_bonus
     register_xp_bonus(bot, service)
-    bot.tree.add_command(xp_group)
-    bot.tree.add_command(group)
     for event in ('on_message', 'on_voice_state_update', 'on_ready', 'on_resumed', 'on_disconnect'):
         bot.add_listener(getattr(service, event), event)
     return service

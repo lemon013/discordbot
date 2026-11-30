@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 
 from sound import EXTENSIONS, MAX_BYTES, SoundError
 from youtube_play import YouTubeAudio, normalize_url, normalize_playlist, load_playlist, search_youtube, normalize_search, MAX_QUEUE
@@ -177,7 +178,7 @@ class Music:
         previous = self.sessions.get(interaction.guild.id)
         if previous and previous.channel.id != channel.id:
             if self.has_work(interaction.guild.id):
-                raise SoundError('別のVCのキューが進行中です。先にそのVCで /sound leave を実行してください。')
+                raise SoundError('別のVCのキューが進行中です。先にそのVCで /vc leave を実行してください。')
             self.clear(interaction.guild.id)
             previous = None
         if previous is None:
@@ -204,7 +205,7 @@ class Music:
         if len(session.queue) > 8:
             lines.append(f'ほか {len(session.queue) - 8}曲')
         # Keep the field below Discord's 1024 UTF-16-unit limit, including emoji.
-        upcoming = '\n'.join(lines) or 'キューは空です。`/play` または `/sound play` で追加できます。'
+        upcoming = '\n'.join(lines) or 'キューは空です。`/vc play` で追加できます。'
         while len(upcoming.encode('utf-16-le')) // 2 > 1000:
             lines.pop()
             upcoming = '\n'.join(lines) + '\n…'
@@ -405,7 +406,7 @@ class Music:
         self.kick(session)
         self.prepare_next(session)
         self.refresh(session)
-        return '✅ 添付ファイルを音楽キューに追加しました。 /music で確認できます。'
+        return '✅ 添付ファイルを音楽キューに追加しました。 /vc music で確認できます。'
 
     async def enqueue(self, interaction, url):
         ack_started = time.monotonic()
@@ -500,7 +501,7 @@ class Music:
             self.sound.target(interaction)
             session = self.sessions.get(interaction.guild.id)
             if session is None or session.channel.id != interaction.channel.id:
-                raise SoundError('このVCのキューはありません。`/play` で曲を追加してください。')
+                raise SoundError('このVCのキューはありません。`/vc youtube` で曲を追加してください。')
             if session.control_lock.locked():
                 raise SoundError('切り替え中です。少しお待ちください。')
             async with session.control_lock:
@@ -556,7 +557,7 @@ class Music:
                             self.kick(session)
                             answer = '▶️ キューの先頭から再生します。'
                         else:
-                            raise SoundError('キューは空です。`/play` で追加してください。')
+                            raise SoundError('キューは空です。`/vc youtube` で追加してください。')
                 self.idle(session)
                 self.refresh(session)
         except SoundError as exc:
@@ -571,19 +572,19 @@ def register_music(bot, sound):
     service = Music(bot, sound)
     bot.add_view(MusicView(service))
 
-    @bot.tree.command(name='play', description='YouTube動画・プレイリストを音楽キューに追加します')
+    @get_group(bot, 'vc', '音声再生・VC機能').command(name='youtube', description='YouTube動画・プレイリストを音楽キューに追加します')
     @app_commands.guild_only()
     @app_commands.describe(url='YouTube動画または公開プレイリストのURL')
     async def play(interaction: discord.Interaction, url: str):
         await service.enqueue(interaction, url)
 
-    @bot.tree.command(name='search', description='YouTubeを検索し、タイトルとリンクを最大7件表示します')
+    @get_group(bot, 'vc', '音声再生・VC機能').command(name='search', description='YouTubeを検索し、タイトルとリンクを最大7件表示します')
     @app_commands.guild_only()
     @app_commands.describe(query='検索ワード（空白OK・200文字まで）')
     async def search(interaction: discord.Interaction, query: str):
         await service.search(interaction, query)
 
-    @bot.tree.command(name='music', description='このVCの音楽ダッシュボードを表示します')
+    @get_group(bot, 'vc', '音声再生・VC機能').command(name='music', description='このVCの音楽ダッシュボードを表示します')
     @app_commands.guild_only()
     async def music(interaction: discord.Interaction):
         try:

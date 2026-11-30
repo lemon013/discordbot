@@ -5,6 +5,7 @@ import math
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 
 from preferences import VOICE_DEFAULTS
 from voice_catalog import VOICES, voice_info
@@ -37,7 +38,7 @@ class Settings:
         embed.add_field(name='読み上げ速度', value=f'{voice["speed"]:g}倍')
         embed.add_field(name='自分の発言の読み上げ', value='ON' if personal['reading_enabled'] else 'OFF')
         embed.add_field(name='レベルアップ通知', value='ON' if personal['level_notifications'] else 'OFF')
-        embed.add_field(name='設定の適用範囲', value='読み上げは /voice join で開始中のVCに適用されます。\n'
+        embed.add_field(name='設定の適用範囲', value='読み上げは /vc read join で開始中のVCに適用されます。\n'
             '通知をOFFにしてもXP・ジュエル・ロール報酬は獲得できます。\n'
             '通知ONでもサーバー側で無効にされている場合は通知されません。', inline=False)
         info = voice_info(str(voice['voice']))
@@ -61,7 +62,7 @@ class OwnedView(discord.ui.View):
     async def interaction_check(self, interaction):
         if interaction.user.id == self.owner:
             return True
-        await interaction.response.send_message('自分の /settings から変更してください。', ephemeral=True)
+        await interaction.response.send_message('自分の /vc settings から変更してください。', ephemeral=True)
         return False
 
     async def on_timeout(self):
@@ -75,7 +76,7 @@ class OwnedView(discord.ui.View):
 
     async def on_error(self, interaction, error, item):
         log.warning('Personal settings operation failed (error_type=%s)', type(error).__name__)
-        text = str(error) if isinstance(error, SoundError) else '設定を変更できませんでした。/settings から再度お試しください。'
+        text = str(error) if isinstance(error, SoundError) else '設定を変更できませんでした。/vc settings から再度お試しください。'
         if interaction.response.is_done():
             await interaction.followup.send(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
         else:
@@ -178,7 +179,7 @@ class SpeedModal(discord.ui.Modal, title='読み上げ速度'):
 
     async def on_submit(self, interaction):
         if interaction.user.id != self.owner:
-            await interaction.response.send_message('自分の /settings から変更してください。', ephemeral=True)
+            await interaction.response.send_message('自分の /vc settings から変更してください。', ephemeral=True)
             return
         try:
             speed = parse_speed(str(self.value))
@@ -198,7 +199,7 @@ class SpeedModal(discord.ui.Modal, title='読み上げ速度'):
 def register_personal_settings(bot, reading):
     service = Settings(reading)
 
-    @bot.tree.command(name='settings', description='自分の読み上げ音声・速度・通知をパネルで設定します')
+    @get_group(bot, 'vc', '音声再生・VC機能').command(name='settings', description='自分の読み上げ音声・速度・通知をパネルで設定します')
     @app_commands.guild_only()
     async def settings(interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)

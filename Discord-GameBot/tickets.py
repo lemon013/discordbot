@@ -3,6 +3,7 @@ import asyncio
 import logging
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from ticket_store import TicketStore
 
 OWNER_ID = 799820074990698496
@@ -49,7 +50,7 @@ def ranking_embed(bot, guild, rows, page=0, names=None):
         embed.add_field(name=f'{index}位　{name}',
             value=f'🎟️ **{row["count"]:,}枚**／保有割合 **{percentage(row["count"], total)}**\nID：{row["user_id"]}', inline=False)
     if not rows:
-        embed.add_field(name='所持者なし', value='対象のゲームを遊ぶか、/shop で購入できます。')
+        embed.add_field(name='所持者なし', value='対象のゲームを遊ぶか、/user jewel shop で購入できます。')
     embed.set_footer(text=f'{page + 1}/{pages}ページ・割合はサーバー内の全チケットに対する値です。')
     return embed, page, pages
 
@@ -67,7 +68,7 @@ class RankingView(discord.ui.View):
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.owner:
-            await interaction.response.send_message('自分の /ticket leaderboard でページを操作してください。', ephemeral=True)
+            await interaction.response.send_message('自分の /user ticket leaderboard でページを操作してください。', ephemeral=True)
             return False
         return True
 
@@ -90,7 +91,7 @@ class RankingView(discord.ui.View):
 
 def register_tickets(bot, casino):
     bot.ticket_store = store = TicketStore(casino)
-    group = app_commands.Group(name='ticket', description='スペシャルチケットの所持数・ランキング', guild_only=True)
+    group = get_subgroup(bot, 'user', 'ticket', 'スペシャルチケット')
 
     @group.command(name='balance', description='自分のスペシャルチケット所持数と保有割合を表示します')
     async def balance(interaction: discord.Interaction):
@@ -115,9 +116,8 @@ def register_tickets(bot, casino):
             view=RankingView(bot, interaction.guild, rows, interaction.user.id) if pages > 1 else None,
             allowed_mentions=discord.AllowedMentions.none())
 
-    bot.tree.add_command(group)
 
-    @bot.tree.command(name='tyuusen', description='スペシャルチケット1枚を1口として当選者を1人抽選します（指定管理者のみ）')
+    @get_group(bot, 'owner', '指定ユーザー専用コマンド').command(name='tyuusen', description='スペシャルチケット1枚を1口として当選者を1人抽選します（指定管理者のみ）')
     @app_commands.guild_only()
     async def draw(interaction: discord.Interaction):
         if interaction.user.id != OWNER_ID:

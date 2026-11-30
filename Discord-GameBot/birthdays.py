@@ -7,6 +7,7 @@ import sqlite3
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from discord.ext import tasks
 
 from storage import data_directory
@@ -78,7 +79,7 @@ class Birthdays:
 
 
 def register_birthdays(bot):
-    group = app_commands.Group(name='birthday', description='誕生日の登録と通知設定', )
+    group = get_subgroup(bot, 'user', 'birthday', '誕生日登録')
     app_commands.guild_only(group)
     reminders = Birthdays(bot)
     bot.add_listener(reminders.on_ready, 'on_ready')
@@ -103,7 +104,9 @@ def register_birthdays(bot):
                                 (interaction.guild_id, interaction.user.id))
         await interaction.response.send_message('誕生日登録を削除しました。', ephemeral=True)
 
-    @group.command(name='channel', description='お祝いチャンネルを設定する（省略すると解除）')
+    admin_birthday = get_subgroup(bot, 'admin', 'birthday', '誕生日通知設定')
+
+    @admin_birthday.command(name='channel', description='お祝いチャンネルを設定する（省略すると解除）')
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.checks.has_permissions(manage_guild=True)
     async def set_channel(interaction: discord.Interaction, channel: discord.TextChannel | None = None):
@@ -121,4 +124,3 @@ def register_birthdays(bot):
             f'通知先を {channel.mention} に設定しました。' if channel else 'チャンネル通知を解除しました。',
             ephemeral=True)
 
-    bot.tree.add_command(group)

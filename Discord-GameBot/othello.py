@@ -9,6 +9,7 @@ import uuid
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from party_rewards import reward_party
 
 log = logging.getLogger(__name__)
@@ -361,7 +362,7 @@ class ResignConfirm(discord.ui.View):
 def register_othello(bot):
     games = {}
 
-    @bot.tree.command(name='othello', description='2人対戦オセロ。好きな手番で使える2連続置き付き')
+    @get_group(bot, 'game', '対戦・ミニゲーム').command(name='othello', description='2人対戦オセロ。好きな手番で使える2連続置き付き')
     @app_commands.guild_only()
     @app_commands.rename(double_uses='連続置き回数', unlock_turn='連続置き解禁ターン')
     @app_commands.describe(double_uses='各プレイヤーが使える2連続置きの回数。0は通常ルール（初期値1回）')
