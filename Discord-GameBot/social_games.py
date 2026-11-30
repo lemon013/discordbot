@@ -9,6 +9,7 @@ import uuid
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from casino import CasinoError, MAX_BET
 from party_rewards import reward_party, wager_share
 
@@ -398,14 +399,14 @@ def register_social_games(bot):
         except Exception:
             game.release(); game.stop(); raise
 
-    @bot.tree.command(name='ito', description='秘密の数字を言葉で例えて、小さい順に並べる協力ゲーム')
+    @get_group(bot, 'game', '対戦・ミニゲーム').command(name='ito', description='秘密の数字を言葉で例えて、小さい順に並べる協力ゲーム')
     @app_commands.guild_only()
     @app_commands.describe(allow_duplicates='同じ数字を複数人に配ることを許可する（初期値：なし）')
     @app_commands.rename(allow_duplicates='数字の重複')
     async def ito(interaction: discord.Interaction, allow_duplicates: bool = False):
         await open_game(interaction, 'ito', allow_duplicates)
 
-    @bot.tree.command(name='insider', description='お題を当てた後、答えを知って誘導したインサイダーを探そう')
+    @get_group(bot, 'game', '対戦・ミニゲーム').command(name='insider', description='お題を当てた後、答えを知って誘導したインサイダーを探そう')
     @app_commands.guild_only()
     @app_commands.describe(wager='1人あたりの賭けジュエル。0なら賭けなし')
     async def insider(interaction: discord.Interaction, wager: app_commands.Range[int, 0, MAX_BET] = 0):
