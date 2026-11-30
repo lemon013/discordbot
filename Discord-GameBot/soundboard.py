@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 
 from sound import SoundError
 
@@ -77,7 +78,7 @@ def register_soundboard(bot, service):
     # Fixed IDs restore every existing panel after a restart without a database.
     bot.add_view(SoundboardView(service))
 
-    @bot.tree.command(name='soundboard', description='10個のセリフを再生できるサウンドボードを表示します')
+    @get_group(bot, 'vc', '音声再生・VC機能').command(name='soundboard', description='10個のセリフを再生できるサウンドボードを表示します')
     @app_commands.guild_only()
     async def soundboard(interaction: discord.Interaction):
         try:
