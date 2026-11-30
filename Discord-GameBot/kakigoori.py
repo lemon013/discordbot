@@ -5,6 +5,7 @@ import logging
 import uuid
 
 import discord
+from command_groups import get_group, get_subgroup
 
 log = logging.getLogger(__name__)
 
@@ -143,7 +144,7 @@ class KakigooriView(discord.ui.View):
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.player_id:
-            await interaction.response.send_message('自分のかき氷は `/kakigoori` で作ってください。', ephemeral=True)
+            await interaction.response.send_message('自分のかき氷は `/game kakigoori` で作ってください。', ephemeral=True)
             return False
         if self.reward_busy:
             await interaction.response.send_message('報酬を保存中です。少しお待ちください。', ephemeral=True)
@@ -235,7 +236,7 @@ class KakigooriView(discord.ui.View):
 
 
 def register_kakigoori(bot):
-    @bot.tree.command(name='kakigoori', description='シロップ盛り放題！自分だけのかき氷を作って美味しそう度を採点')
+    @get_group(bot, 'game', '対戦・ミニゲーム').command(name='kakigoori', description='シロップ盛り放題！自分だけのかき氷を作って美味しそう度を採点')
     async def kakigoori(interaction: discord.Interaction):
         await interaction.response.defer(thinking=True)
         view = KakigooriView(interaction.user.id, interaction.user.display_name, bot)
