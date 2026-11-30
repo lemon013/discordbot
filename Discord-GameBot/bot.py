@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 from dotenv import load_dotenv
+from command_groups import get_group, get_subgroup
 
 load_dotenv()
 TOKEN = os.getenv('DISCORD_BOT_TOKEN')
@@ -138,10 +139,15 @@ STATUS_MESSAGES = (
     '✅powered by MWS！',
     '🎼音声/動画ファイルを再生可！',
     '🥇ボドゲで目指せ優勝！',
-    '🎁/giftで贈り物を送れる！',
+    '🎁/user jewel giftで贈り物を送れる！',
 )
 bot = commands.Bot(command_prefix='!', intents=intents, max_messages=100,
                    activity=discord.CustomActivity(name=STATUS_MESSAGES[0]))
+mc_commands = get_group(bot, 'mc', 'Minecraft連携とプレイヤー情報')
+game_commands = get_group(bot, 'game', '対戦・ミニゲーム')
+admin_commands = get_group(bot, 'admin', 'サーバー管理者向けコマンド')
+user_commands = get_group(bot, 'user', 'ユーザー情報とランキング')
+
 from presence_rotation import PresenceRotation
 status_rotation = PresenceRotation(bot, STATUS_MESSAGES)
 
@@ -400,7 +406,7 @@ async def start_game(interaction, game):
     if game.wager:
         game.wager_timer = asyncio.create_task(expire_wordwolf_wager(game))
     wolf_info = 'ウルフなし試合です。' if wolf_count == 0 else f'ウルフは{wolf_count}人です。'
-    await interaction.channel.send(f'✅ **wordwolfex開始！**\nジャンル：**{game.genre}**\n{wolf_info}\n各参加者に個別DMを送信しました。議論終了後、募集主が `/wordwolfex` を再実行してください。')
+    await interaction.channel.send(f'✅ **wordwolfex開始！**\nジャンル：**{game.genre}**\n{wolf_info}\n各参加者に個別DMを送信しました。議論終了後、募集主が `/game wordwolfex` を再実行してください。')
     await interaction.followup.send('ゲームを開始しました。参加者全員にDMを送信しました。', ephemeral=True)
 
 async def expire_wordwolf_wager(game):
@@ -596,7 +602,7 @@ def running_version_message() -> str:
 RUNNING_VERSION_MESSAGE = running_version_message()
 
 
-@bot.tree.command(name='version', description='稼働中のBotの更新日時と起動日時を表示します')
+@user_commands.command(name='version', description='稼働中のBotの更新日時と起動日時を表示します')
 async def version(interaction: discord.Interaction):
     await interaction.response.send_message(RUNNING_VERSION_MESSAGE, ephemeral=True)
 
@@ -604,7 +610,7 @@ async def version(interaction: discord.Interaction):
 # Bridgeは同じBotアカウントでDiscordへ接続するが、Minecraftの処理はNode.js側が担当する。
 # ここではコマンド定義だけを一括同期し、Bridgeが受け取ったInteractionへ応答する。
 # これにより、2つのプロセスが別々に同期してコマンドを消し合うことを防ぐ。
-@bot.tree.command(name='link', description='Minecraftのアカウントと連携します')
+@mc_commands.command(name='link', description='Minecraftのアカウントと連携します')
 @app_commands.describe(code='マインクラフト内で !link を実行すると表示される8桁のコード')
 async def bridge_link(interaction: discord.Interaction, code: str):
     if CLOUD_MODE:
@@ -613,9 +619,7 @@ async def bridge_link(interaction: discord.Interaction, code: str):
     log.debug('Bridge handles /link')
 
 
-bridge_player = app_commands.Group(name='player', description='保存済みのプレイヤー情報を表示します')
-
-@bridge_player.command(name='status', description='ゲームを選択してプレイヤーのステータスを表示します')
+@mc_commands.command(name='rank', description='ゲームを選択してプレイヤーのステータスを表示します')
 @app_commands.describe(
     game='参照するゲーム',
     name='プレイヤー名',
@@ -634,10 +638,10 @@ async def bridge_player_status(
         from cloud_status import respond
         await respond(interaction, game, name)
         return
-    log.debug('Bridge handles /player status')
+    log.debug('Bridge handles /mc rank')
 
 
-@bot.tree.command(name='vs', description='選んだワールドの2人のステータスを比較します')
+@mc_commands.command(name='vs', description='選んだワールドの2人のステータスを比較します')
 @app_commands.describe(name='自身のMinecraft名', opponent='対戦相手のMinecraft名', world='比較するワールド')
 @app_commands.choices(world=[
     app_commands.Choice(name='MINIGAMER', value='MINIGAMER'),
@@ -649,12 +653,13 @@ async def bridge_vs(interaction: discord.Interaction, name: str, opponent: str, 
         from cloud_status import respond
         await respond(interaction, world, name, opponent)
         return
-    log.debug('Bridge handles /vs')
-
-bot.tree.add_command(bridge_player)
+    log.debug('Bridge handles /mc vs')
 
 
-@bot.tree.command(name='delete', description='連携済みアカウントを削除します（管理者専用）')
+
+@mc_commands.command(name='delete', description='連携済みアカウントを削除します（管理者専用）')
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.checks.has_permissions(manage_guild=True)
 @app_commands.describe(userid='削除するDiscordユーザーID（数字のみ）')
 async def bridge_delete(interaction: discord.Interaction, userid: str):
     if CLOUD_MODE:
@@ -662,7 +667,7 @@ async def bridge_delete(interaction: discord.Interaction, userid: str):
         return
     log.debug('Bridge handles /delete')
 
-@bot.tree.command(name='wordwolfex', description='ワードウルフEXを開始、または議論を終了します')
+@game_commands.command(name='wordwolfex', description='ワードウルフEXを開始、または議論を終了します')
 @app_commands.guild_only()
 @app_commands.describe(wager='新規募集時の1人あたりの賭けジュエル。0なら賭けなし',
                        cancel='進行中の試合を中止し、賭けジュエルを返金します')
@@ -721,8 +726,8 @@ async def on_app_command_error(interaction, error):
 
 if not TOKEN: raise RuntimeError('DISCORD_BOT_TOKEN が設定されていません。.env を確認してください。')
 if CLOUD_MODE:
-    for command_name in ('link', 'delete'):
-        bot.tree.remove_command(command_name)
+    mc_commands.remove_command('link')
+    mc_commands.remove_command('delete')
 
 from tensei import register_tensei
 register_tensei(bot)
