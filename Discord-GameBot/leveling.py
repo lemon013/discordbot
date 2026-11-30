@@ -482,13 +482,13 @@ def register_leveling(bot):
 
     group = admin_level
 
-@group.command(name='settings', description='レベリング設定を確認します')
+    @group.command(name='settings', description='レベリング設定を確認します')
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.checks.has_permissions(manage_guild=True)
     async def settings(interaction: discord.Interaction):
         await service.configure(interaction)
 
-@group.command(name='configure', description='獲得XP・必要XP・有効無効を変更します')
+    @group.command(name='configure', description='獲得XP・必要XP・有効無効を変更します')
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(text_xp_min='1発言の最小XP（既定5）', text_xp_max='1発言の最大XP（既定15。両方0で無効）', voice_xp='VC1分のXP（0で無効）',
@@ -506,7 +506,7 @@ def register_leveling(bot):
                    base_xp=base_xp, step_xp=step_xp, enabled=enabled, notifications=notifications).items() if v is not None}
         await service.configure(interaction, changes)
 
-@group.command(name='notify', description='レベルアップ通知先を指定します。省略で既定に戻します')
+    @group.command(name='notify', description='レベルアップ通知先を指定します。省略で既定に戻します')
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.checks.has_permissions(manage_guild=True)
     async def notify(interaction: discord.Interaction, channel: discord.TextChannel | None = None):
@@ -518,7 +518,7 @@ def register_leveling(bot):
         app_commands.Choice(name='指定', value='set'),
     ]
 
-@group.command(name='edit', description='メンバーのレベルを加算・減算・指定します')
+    @group.command(name='edit', description='メンバーのレベルを加算・減算・指定します')
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(mode='編集方法', amount='レベル数（0〜100）', member='対象メンバー（省略で自分）')
@@ -529,7 +529,7 @@ def register_leveling(bot):
 
     xp_group = admin_xp
 
-@xp_group.command(name='edit', description='メンバーのXPを加算・減算・指定します')
+    @xp_group.command(name='edit', description='メンバーのXPを加算・減算・指定します')
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(mode='編集方法', amount='XP数（0〜1000000000）', member='対象メンバー（省略で自分）')
