@@ -4,6 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 import discord
+from command_groups import get_group, get_subgroup
 
 PERIODS = ('乳児期', '幼児期', '学童期', '青年期', '成人期', '老年期')
 
@@ -112,7 +113,7 @@ class TenseiView(discord.ui.View):
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.player_id:
-            await interaction.response.send_message('自分の人生は `/tensei` で引いてください。', ephemeral=True)
+            await interaction.response.send_message('自分の人生は `/game tensei` で引いてください。', ephemeral=True)
             return False
         return True
 
@@ -131,7 +132,7 @@ class TenseiView(discord.ui.View):
 
 
 def register_tensei(bot):
-    @bot.tree.command(name='tensei', description='世界でもっとも深いガチャ')
+    @get_group(bot, 'game', '対戦・ミニゲーム').command(name='tensei', description='世界でもっとも深いガチャ')
     async def tensei(interaction: discord.Interaction):
         await interaction.response.defer(thinking=True)
         view = TenseiView(interaction.user.id)
