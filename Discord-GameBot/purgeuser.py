@@ -9,6 +9,7 @@ from datetime import timedelta
 
 import discord
 from discord import app_commands
+from command_groups import get_group, get_subgroup
 from discord.ext import commands
 
 log = logging.getLogger("purgeuser")
@@ -99,7 +100,7 @@ class PurgeUserConfirmView(discord.ui.View):
             )
         except discord.HTTPException:
             _active_channel_ids.discard(self.channel.id)
-            log.exception("Could not create /purgeuser progress message")
+            log.exception("Could not create /admin purgeuser progress message")
             return await interaction.followup.send(
                 "進捗メッセージを投稿できないため、削除を開始できませんでした。", ephemeral=True
             )
@@ -143,7 +144,7 @@ async def _run_purge(
             )
             last_update = now
         except discord.HTTPException:
-            log.exception("Could not update /purgeuser progress message")
+            log.exception("Could not update /admin purgeuser progress message")
 
     async def delete_individually(messages: list[discord.Message]) -> None:
         nonlocal deleted, failed
@@ -176,7 +177,7 @@ async def _run_purge(
         try:
             await channel.delete_messages(
                 batch,
-                reason=f"/purgeuser requested; target={target.id}",
+                reason=f"/admin purgeuser requested; target={target.id}",
             )
             deleted += len(batch)
         except (discord.NotFound, discord.Forbidden, discord.HTTPException):
@@ -214,19 +215,19 @@ async def _run_purge(
         note = "全履歴の確認が完了しました。"
     except Exception as exc:
         note = f"エラー: 履歴の読み込み中に{type(exc).__name__}が発生しました。読み込み済みの対象は処理しました。"
-        log.exception("History scan failed for /purgeuser in channel %s", channel.id)
+        log.exception("History scan failed for /admin purgeuser in channel %s", channel.id)
     finally:
         try:
             await status_message.edit(
                 embed=_progress_embed(target, scanned, matched, deleted, failed, finished=True, note=note)
             )
         except discord.HTTPException:
-            log.exception("Could not publish /purgeuser completion status")
+            log.exception("Could not publish /admin purgeuser completion status")
         _active_channel_ids.discard(channel.id)
 
 
 def register_purgeuser(bot: commands.Bot) -> None:
-    @bot.tree.command(name="purgeuser", description="指定ユーザーのチャンネル内メッセージをすべて削除します")
+    @get_group(bot, 'admin', 'サーバー管理者向けコマンド').command(name="purgeuser", description="指定ユーザーのチャンネル内メッセージをすべて削除します")
     @app_commands.guild_only()
     @app_commands.default_permissions(manage_messages=True)
     @app_commands.checks.has_permissions(manage_messages=True)
