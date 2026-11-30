@@ -128,18 +128,18 @@ def register_xp_bonus(bot, leveling):
             text = str(exc)
         await interaction.edit_original_response(content=text, allowed_mentions=discord.AllowedMentions.none())
 
-@group.command(name='set', description='ロールのXP加算率を5％刻みで設定します（管理者）')
+    @group.command(name='set', description='ロールのXP加算率を5％刻みで設定します（管理者）')
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.describe(role='対象ロール', percent='5〜1000％、5の倍数。例：20なら獲得XP＋20％')
     async def set_bonus(interaction: discord.Interaction, role: discord.Role, percent: app_commands.Range[int, 5, 1000]):
         await edit(interaction, role, percent)
 
-@group.command(name='remove', description='ロールのXP加算設定を削除します（管理者）')
+    @group.command(name='remove', description='ロールのXP加算設定を削除します（管理者）')
     @app_commands.default_permissions(manage_guild=True)
     async def remove(interaction: discord.Interaction, role: discord.Role):
         await edit(interaction, role)
 
-@group.command(name='list', description='XPが加算されるロールと加算率の一覧を表示します')
+    @group.command(name='list', description='XPが加算されるロールと加算率の一覧を表示します')
     @app_commands.default_permissions(manage_guild=True)
     async def listing(interaction: discord.Interaction, page: app_commands.Range[int, 1, 1000] = 1):
         await interaction.response.defer(thinking=True)
