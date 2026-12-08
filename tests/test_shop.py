@@ -147,7 +147,7 @@ class ShopUITests(unittest.IsolatedAsyncioTestCase):
         interaction = SimpleNamespace(response=SimpleNamespace(send_message=AsyncMock()))
         await button.callback(interaction)
         await button.callback(interaction)
-        self.service.purchase.assert_awaited_once_with(interaction, 'xp5', page=0)
+        self.service.purchase.assert_awaited_once_with(interaction, 'xp5', page=0, quantity=1)
         view.stop()
 
     async def test_shop_command_registration(self):
@@ -235,7 +235,7 @@ class ShopUITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ITEMS['record_camera']['sound'], 'random.screenshot')
         self.assertEqual(ITEMS['welcome_wild']['text'], 'あ！野生の<プレイヤーネーム>だ！')
         self.assertEqual(len([item for item in ITEMS.values() if item['kind'] == 'record']), 15)
-        self.assertEqual(len([item for item in ITEMS.values() if item['kind'] == 'welcome']), 13)
+        self.assertEqual(len([item for item in ITEMS.values() if item['kind'] == 'welcome']), 18)
         self.assertTrue(all('<プレイヤーネーム>' in item['text'] for item in ITEMS.values() if item['kind'] == 'welcome'))
 
 

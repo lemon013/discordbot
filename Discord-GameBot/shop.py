@@ -26,8 +26,9 @@ CATALOG = json.loads(Path(__file__).with_name('shop_catalog.json').read_text(enc
 ITEMS = {item['id']: item for item in CATALOG}
 ATTACHMENT_NAME = 'shop-entitlements.json'
 PAGE_SIZE = 10
+QUANTITY_LIMITS = {'ticket': (50, '枚'), 'xp': (100, '個')}
 CATEGORIES = {
-    'xp': ('経験値アップ', '✨', 'Discordの経験値を増やします。'),
+    'xp': ('経験値アップ', '✨', 'Discordの経験値を増やします。1～100個をまとめ買いできます。'),
     'ticket': ('スペシャルチケット', '🎟️', '1枚50ジュエル。1～50枚をまとめ買いできます。'),
     'record': ('レコード', '🎵', 'Minecraft参加時に効果音を流します。'),
     'welcome': ('ようこそメッセージ', '💬', 'Minecraft参加時に歓迎文を流します。'),
@@ -86,8 +87,9 @@ class ShopStore:
         item = ITEMS.get(item_id)
         if item is None:
             raise ShopError('商品が見つかりません。/user jewel shop を開き直してください。')
-        if type(quantity) is not int or not 1 <= quantity <= 50 or (item['kind'] != 'ticket' and quantity != 1):
-            raise ShopError('チケットの購入枚数は1～50枚の整数で指定してください。')
+        limit, unit = QUANTITY_LIMITS.get(item['kind'], (1, '個'))
+        if type(quantity) is not int or not 1 <= quantity <= limit:
+            raise ShopError(f'購入数量は1～{limit}{unit}の範囲で指定してください。')
         with closing(self.casino.connect()) as db, db:
             alias = 'main'
             if item['kind'] == 'xp' and self.casino.path.resolve() != self.levels.path.resolve():
@@ -121,7 +123,7 @@ class ShopStore:
                 db.execute(f'INSERT OR IGNORE INTO {alias}.level_users(guild_id,user_id) VALUES(?,?)', (guild_id, user_id))
                 before = db.execute(f'SELECT xp FROM {alias}.level_users WHERE guild_id=? AND user_id=?', (guild_id, user_id)).fetchone()[0]
                 from xp_role_bonus import apply_bonus
-                grant_xp = apply_bonus(db, alias, guild_id, user_id, item['xp'])
+                grant_xp = apply_bonus(db, alias, guild_id, user_id, item['xp'] * quantity)
                 if before > 9223372036854775807 - grant_xp:
                     raise ShopError('XPの上限を超えるため購入できません。')
                 db.execute(f'UPDATE {alias}.level_users SET xp=xp+?,shop_xp=shop_xp+? WHERE guild_id=? AND user_id=?', (grant_xp, grant_xp, guild_id, user_id))
@@ -216,7 +218,7 @@ class ShopService:
         item = ITEMS[item_id]
         message = f"✅ {item['name']}を{'装備' if result['equipped'] else '購入'}しました！\n支払い：💎 {result['price']:,} / 残高：💎 {result['balance']:,}"
         if item['kind'] == 'xp':
-            message += f'\n獲得XP：＋{result["xp"]:,} XP（ロール加算込み）'
+            message += f'\n購入数量：{result["quantity"]}個\n獲得XP：＋{result["xp"]:,} XP（ロール加算込み）'
         if item['kind'] == 'ticket':
             message += f'\n🎟️ スペシャルチケット +{result["tickets"]}枚（/user ticket balance で確認）'
         profile = await asyncio.to_thread(self.store.profile, interaction.guild_id, interaction.user.id)
@@ -304,26 +306,30 @@ class ShopView(OwnedView):
         self.add_item(home)
 
 
-class TicketQuantityModal(discord.ui.Modal, title='チケットの購入枚数'):
-    quantity_input = discord.ui.TextInput(label='購入枚数（1～50枚）', min_length=1, max_length=2)
+class PurchaseQuantityModal(discord.ui.Modal, title='購入数量の変更'):
 
     def __init__(self, service, owner, item_id, page, quantity):
         super().__init__(timeout=180)
         self.service, self.owner, self.item_id, self.page = service, owner, item_id, page
-        self.quantity_input.default = str(quantity)
+        self.limit, self.unit = QUANTITY_LIMITS[ITEMS[item_id]['kind']]
+        self.quantity_input = discord.ui.TextInput(
+            label=f'購入数量（1～{self.limit}{self.unit}）', default=str(quantity),
+            min_length=1, max_length=len(str(self.limit)),
+        )
+        self.add_item(self.quantity_input)
 
     async def on_submit(self, interaction):
         if interaction.user.id != self.owner or interaction.guild is None:
             await interaction.response.send_message('この購入画面は開いた本人だけが操作できます。', ephemeral=True)
             return
         text = self.quantity_input.value.strip()
-        if not text.isascii() or not text.isdecimal() or not 1 <= int(text) <= 50:
-            await interaction.response.send_message('購入枚数は1～50の整数で入力してください。', ephemeral=True)
+        if not text.isascii() or not text.isdecimal() or not 1 <= int(text) <= self.limit:
+            await interaction.response.send_message(f'購入数量は1～{self.limit}の整数で入力してください。', ephemeral=True)
             return
         quantity = int(text)
         item = ITEMS[self.item_id]
-        embed = discord.Embed(title='🎟️ チケット購入の確認',
-            description=f'**{quantity}枚 × {item["price"]:,}ジュエル＝合計 {quantity * item["price"]:,}ジュエル**\n「購入する」で確定します。', colour=discord.Colour.blue())
+        embed = discord.Embed(title=f'{item["name"]}の購入確認',
+            description=f'**{quantity}{self.unit} × {item["price"]:,}ジュエル＝合計 {quantity * item["price"]:,}ジュエル**\n「購入する」で確定します。', colour=discord.Colour.blue())
         await interaction.response.edit_message(content=None, embed=embed,
             view=ConfirmView(self.service, self.owner, self.item_id, False, page=self.page, quantity=quantity))
 
@@ -339,19 +345,18 @@ class ConfirmView(OwnedView):
                 await interaction.response.send_message('この購入操作は処理済みです。商品一覧から選び直してください。', ephemeral=True)
                 return
             self.used = True
-            if self.category == 'ticket':
-                await service.purchase(interaction, item_id, page=self.page, quantity=quantity)
-            else:
-                await service.purchase(interaction, item_id, page=self.page)
+            await service.purchase(interaction, item_id, page=self.page, quantity=quantity)
         button.callback = purchase
         self.add_item(button)
-        if self.category == 'ticket':
-            change_quantity = discord.ui.Button(label=f'枚数を変更（現在{quantity}枚）', style=discord.ButtonStyle.primary)
+        if self.category in QUANTITY_LIMITS:
+            _, unit = QUANTITY_LIMITS[self.category]
+            label = '枚数' if self.category == 'ticket' else '個数'
+            change_quantity = discord.ui.Button(label=f'{label}を変更（現在{quantity}{unit}）', style=discord.ButtonStyle.primary)
             async def choose_quantity(interaction):
                 if self.used:
                     await interaction.response.send_message('この購入画面は処理済みです。商品一覧から選び直してください。', ephemeral=True)
                     return
-                await interaction.response.send_modal(TicketQuantityModal(service, owner, item_id, self.page, quantity))
+                await interaction.response.send_modal(PurchaseQuantityModal(service, owner, item_id, self.page, quantity))
             change_quantity.callback = choose_quantity
             self.add_item(change_quantity)
 
