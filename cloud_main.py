@@ -4,6 +4,35 @@ import runpy
 import subprocess
 from pathlib import Path
 
+
+def acquire_windows_instance(token: str):
+    """Keep a per-bot mutex alive across Windows login sessions."""
+    import ctypes
+    from ctypes import wintypes
+    from hashlib import sha256
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    create_mutex = kernel32.CreateMutexW
+    create_mutex.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+    create_mutex.restype = wintypes.HANDLE
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = (wintypes.HANDLE,)
+    close_handle.restype = wintypes.BOOL
+
+    mutex_name = 'Global\\DiscordGameBot-' + sha256(token.encode()).hexdigest()
+    ctypes.set_last_error(0)
+    handle = create_mutex(None, False, mutex_name)
+    error = ctypes.get_last_error()
+
+    if error == 183:  # ERROR_ALREADY_EXISTS
+        if handle:
+            close_handle(handle)
+        return None
+    if not handle:
+        raise ctypes.WinError(error)
+    return handle
+
+
 ROOT = Path(__file__).resolve().parent
 os.environ['CLOUD_MODE'] = '1'
 import sys
@@ -14,6 +43,17 @@ load_dotenv(ROOT / 'Discord-GameBot' / '.env')
 import asyncio
 import logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s:%(name)s:%(message)s')
+if os.name == 'nt':
+    token = os.getenv('DISCORD_BOT_TOKEN')
+    if not token:
+        raise RuntimeError('DISCORD_BOT_TOKEN が設定されていません。.env を確認してください。')
+
+    # Windows closes this handle when the process exits, including after a crash.
+    instance_handle = acquire_windows_instance(token)
+    if instance_handle is None:
+        logging.getLogger('deployment').info('GameBot already running; skipping duplicate start')
+        sys.exit(0)
+
 from runtime_probe import install
 probe = install()
 try:
