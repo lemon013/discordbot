@@ -2,6 +2,7 @@
 import os
 import runpy
 import subprocess
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -14,6 +15,12 @@ load_dotenv(ROOT / 'Discord-GameBot' / '.env')
 import asyncio
 import logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s:%(name)s:%(message)s')
+shutdown_marker = ROOT / 'logs' / 'gamebot-shutdown.log'
+if os.name == 'nt' and shutdown_marker.exists():
+    logging.getLogger('deployment').info('GameBot is offline by admin request. Remove %s to resume.', shutdown_marker)
+    while shutdown_marker.exists():
+        time.sleep(5)
+
 from runtime_probe import install
 probe = install()
 try:
