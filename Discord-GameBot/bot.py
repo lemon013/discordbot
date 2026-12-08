@@ -146,6 +146,79 @@ bot = commands.Bot(command_prefix='!', intents=intents, max_messages=100,
 mc_commands = get_group(bot, 'mc', 'Minecraft連携とプレイヤー情報')
 game_commands = get_group(bot, 'game', '対戦・ミニゲーム')
 admin_commands = get_group(bot, 'admin', 'サーバー管理者向けコマンド')
+
+SHUTDOWN_USERS = frozenset({799820074990698496, 1373931059317833738})
+SHUTDOWN_NOTIFY_USER = 799820074990698496
+SHUTDOWN_MARKER = Path(__file__).resolve().parents[1] / 'logs' / 'gamebot-shutdown.log'
+shutdown_in_progress = False
+
+
+class ShutdownConfirmation(discord.ui.View):
+    def __init__(self, requester_id: int):
+        super().__init__(timeout=60)
+        self.requester_id = requester_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.requester_id and interaction.user.id in SHUTDOWN_USERS:
+            return True
+        await interaction.response.send_message('この確認ボタンは実行者本人だけが使えます。', ephemeral=True)
+        return False
+
+    @discord.ui.button(label='停止する', style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
+        global shutdown_in_progress
+        if shutdown_in_progress:
+            await interaction.response.edit_message(content='すでに停止処理を実行中です。', view=None)
+            return
+
+        shutdown_in_progress = True
+        self.stop()
+        try:
+            await interaction.response.edit_message(content='停止の準備をしています。', view=None)
+            recipient = bot.get_user(SHUTDOWN_NOTIFY_USER)
+            if recipient is None:
+                recipient = await asyncio.wait_for(bot.fetch_user(SHUTDOWN_NOTIFY_USER), timeout=15)
+            actor = interaction.user
+            await asyncio.wait_for(
+                recipient.send(
+                    f'GameBotの停止を実行しました。実行者: {actor} (ID: {actor.id})',
+                    allowed_mentions=discord.AllowedMentions.none(),
+                ),
+                timeout=15,
+            )
+            if os.name == 'nt':
+                SHUTDOWN_MARKER.parent.mkdir(parents=True, exist_ok=True)
+                SHUTDOWN_MARKER.touch()
+        except (discord.HTTPException, OSError, asyncio.TimeoutError):
+            shutdown_in_progress = False
+            log.exception('GameBot shutdown preparation failed')
+            await interaction.edit_original_response(content='DM通知または停止の準備に失敗したため、Botは稼働を続けます。')
+            return
+
+        try:
+            await interaction.edit_original_response(content='DM通知を送りました。GameBotを停止します。')
+        finally:
+            await bot.close()
+
+    @discord.ui.button(label='キャンセル', style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.stop()
+        await interaction.response.edit_message(content='停止をキャンセルしました。', view=None)
+
+
+if CLOUD_MODE:
+    @admin_commands.command(name='shutdown', description='確認してからGameBotを停止します')
+    async def shutdown(interaction: discord.Interaction):
+        if interaction.user.id not in SHUTDOWN_USERS:
+            await interaction.response.send_message('このコマンドを実行する権限がありません。', ephemeral=True)
+            return
+
+        await interaction.response.send_message(
+            '本当にGameBotを停止しますか？ この確認は60秒で期限切れになります。',
+            view=ShutdownConfirmation(interaction.user.id),
+            ephemeral=True,
+        )
+
 user_commands = get_group(bot, 'user', 'ユーザー情報とランキング')
 
 from presence_rotation import PresenceRotation
