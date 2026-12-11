@@ -11,7 +11,7 @@ import discord
 from discord.ext import commands
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Discord-GameBot'))
-from othello import Othello, coordinate, flips, legal_moves, new_board, register_othello
+from othello import COLUMN_HEADER, Othello, coordinate, flips, legal_moves, new_board, register_othello
 from casino import CasinoStore
 from leveling import LevelStore
 from party_rewards import PartyRewards, reward_party as actual_reward_party
@@ -46,6 +46,9 @@ class RulesTests(unittest.TestCase):
         for text in ('I1', 'A0', 'A9', '1A', '', 'A11'):
             with self.assertRaises(ValueError):
                 coordinate(text)
+
+    def test_column_header_has_one_visual_spacer_per_board_column(self):
+        self.assertEqual(COLUMN_HEADER, '⬛\u2009Ａ\u2009Ｂ\u2009Ｃ\u2009Ｄ\u2009Ｅ\u2009Ｆ\u2009Ｇ\u2009Ｈ')
 
 
 class GameTests(unittest.IsolatedAsyncioTestCase):
@@ -230,6 +233,15 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
             await self.game.expire(self.game.timer_token, 0)
         self.assertEqual(self.game.phase, 'finished')
         self.assertNotIn(self.game.key, self.registry)
+        self.rewards.assert_not_awaited()
+
+    async def test_lobby_timer_cannot_end_a_started_game(self):
+        await self.start_game()
+        token = self.game.timer_token
+        with patch('othello.asyncio.sleep', new=AsyncMock()):
+            # Simulate a lobby timer that was already queued when the game started.
+            await self.game.expire(token, 0, 'lobby')
+        self.assertEqual(self.game.phase, 'playing')
         self.rewards.assert_not_awaited()
 
     async def test_surrender_confirmation_and_no_rewards(self):

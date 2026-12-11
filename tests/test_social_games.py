@@ -37,7 +37,7 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
             game.stop()
 
     def interaction(self, uid=1):
-        return SimpleNamespace(user=SimpleNamespace(id=uid, display_name=f'Player{uid}', bot=False),
+        return SimpleNamespace(user=SimpleNamespace(id=uid, display_name=f'Player{uid}', bot=False, send=AsyncMock()),
             guild=SimpleNamespace(id=100), guild_id=100, channel=SimpleNamespace(id=200), channel_id=200,
             response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock(), send_modal=AsyncMock()),
             edit_original_response=AsyncMock())
@@ -60,7 +60,8 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         game.numbers = {1: 3, 2: 90}
         secret = self.interaction()
         await game.dispatch(secret, 'secret')
-        self.assertIn('**3**', secret.edit_original_response.call_args.kwargs['content'])
+        self.assertIn('**3**', secret.user.send.call_args.args[0])
+        secret.response.send_message.assert_awaited_once_with('秘密の情報をDMに送りました。', ephemeral=True)
         await game.submit_hint(self.interaction(), '3')
         self.assertEqual(game.hints, {})
         await game.submit_hint(self.interaction(), '小さな虫')
@@ -140,7 +141,7 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         for uid in game.players:
             interaction = self.interaction(uid)
             await game.dispatch(interaction, 'secret')
-            reply = interaction.edit_original_response.call_args.kwargs['content']
+            reply = interaction.user.send.call_args.args[0]
             self.assertEqual('望遠鏡' in reply, uid in (1, 2))
         await game.dispatch(self.interaction(), 'begin')
         self.assertEqual(game.phase, 'question')
@@ -153,6 +154,16 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
             await game.submit_vote(self.interaction(uid), 2)
         self.assertEqual(game.outcomes, {1: True, 2: False, 3: True, 4: True})
         self.reward.assert_awaited_once()
+
+    async def test_failed_secret_dm_does_not_mark_insider_briefing_as_read(self):
+        game = self.game('insider', 4)
+        game.phase, game.insider, game.topic = 'briefing', 2, '傘'
+        call = self.interaction(2)
+        call.user.send.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason='DM disabled'), 'send')
+        await game.dispatch(call, 'secret')
+        self.assertNotIn(2, game.seen)
+        self.assertIn('DMで送れませんでした', call.response.send_message.call_args.args[0])
+        self.assertTrue(call.response.send_message.call_args.kwargs['ephemeral'])
 
     async def test_insider_tie_and_timeouts(self):
         game = self.game('insider', 4)

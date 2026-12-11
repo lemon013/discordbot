@@ -35,6 +35,9 @@ class BackupTests(unittest.TestCase):
         self.levels, self.casino = LevelStore(), CasinoStore()
         self.levels.edit(1, 2, 'xp', 'set', 1234)
         self.casino.edit(1, 2, 'seed', 'add', 456, 99)
+        self.casino.create_gift_code(1, 99, 100, 24, '01234567')
+        self.casino.redeem_gift_code(1, 2, '01234567')
+        self.casino.disable_gift_code(1, '01234567')
         with closing(self.casino.connect()) as db, db:
             db.execute('CREATE TABLE shop_owned (item TEXT)')
             db.execute("INSERT INTO shop_owned VALUES ('record')")
@@ -67,15 +70,17 @@ class BackupTests(unittest.TestCase):
             path.unlink()
         backup.install(self.raw, 'remote1')
         self.assertEqual(LevelStore().rank(1, 2)[0]['xp'], 1234)
-        self.assertEqual(CasinoStore().balance(1, 2), 456)
+        self.assertEqual(CasinoStore().balance(1, 2), 556)
         with closing(self.casino.connect()) as db:
             self.assertEqual(db.execute('SELECT item FROM shop_owned').fetchone()[0], 'record')
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM jewel_gift_code_claims WHERE code=?', ('01234567',)).fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT disabled FROM jewel_gift_codes WHERE code=?', ('01234567',)).fetchone()[0], 1)
 
     def test_normal_restart_preserves_changes_since_last_upload(self):
         backup.save_revision('remote1')
         self.casino.edit(1, 2, 'new', 'add', 10, 99)
         backup.install(self.raw, 'remote1')
-        self.assertEqual(self.casino.balance(1, 2), 466)
+        self.assertEqual(self.casino.balance(1, 2), 566)
 
     def test_remote_restore_repairs_missing_db_with_initialization_marker(self):
         backup.save_revision('remote1')
@@ -88,7 +93,7 @@ class BackupTests(unittest.TestCase):
         backup.save_revision('old')
         self.casino.edit(1, 2, 'new', 'add', 10, 99)
         backup.install(self.raw, 'new')
-        self.assertEqual(self.casino.balance(1, 2), 456)
+        self.assertEqual(self.casino.balance(1, 2), 556)
 
     def test_tampered_backup_does_not_modify_either_database(self):
         original = zipfile.ZipFile(io.BytesIO(self.raw))
@@ -99,7 +104,7 @@ class BackupTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'checksum'):
             backup.install(out.getvalue(), 'bad')
         self.assertEqual(self.levels.rank(1, 2)[0]['xp'], 1234)
-        self.assertEqual(self.casino.balance(1, 2), 456)
+        self.assertEqual(self.casino.balance(1, 2), 556)
 
     def test_invalid_archive_members_rejected(self):
         out = io.BytesIO()
@@ -194,7 +199,7 @@ class BackupTests(unittest.TestCase):
             run_inline(backup.bootstrap())
             self.assertEqual(backup.STATE.message_id, None)
             self.assertEqual(LevelStore().rank(1, 2)[0]['xp'], 1234)
-            self.assertEqual(CasinoStore().balance(1, 2), 456)
+            self.assertEqual(CasinoStore().balance(1, 2), 556)
 
     def test_failed_bootstrap_does_not_initialize_empty_databases(self):
         class Session:

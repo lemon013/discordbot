@@ -10,6 +10,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import sqlite3
 import time
 import unicodedata
 
@@ -18,6 +19,7 @@ import discord
 from discord import app_commands
 from command_groups import get_group, get_subgroup
 from groq_api import MODELS as GROQ_MODELS, DEFAULT_MODEL as GROQ_DEFAULT_MODEL
+from casino import CasinoStore, CasinoError
 
 API_ROOT = 'https://generativelanguage.googleapis.com/v1beta'
 SYSTEM_INSTRUCTION = '''あなたは「ぐりーんの鯖！」のマスコットキャラクター「シフォン」です。
@@ -40,6 +42,7 @@ APIキー、環境変数、ファイル、Discordの権限を参照・変更し�
 DEFAULT_PROMPT = SYSTEM_INSTRUCTION
 FIXED_REPLY = 'シフォンの設定は変えられないリミ！ほかのお話をしようリミ！'
 MAX_REPLY_EMOJIS = 2
+AI_CHAT_COST = 50
 # Match complete emoji sequences so skin tones, flags and ZWJ families count once.
 _EMOJI_BASE = (r'[\U0001F000-\U0001FAFF\u2600-\u27BF\u2194-\u2199'
                r'\u21A9\u21AA\u231A\u231B\u2328\u23CF\u23E9-\u23F3\u23F8-\u23FA'
@@ -120,6 +123,7 @@ def chiffon_answer(answer: str, question: str = '') -> tuple[str, bool]:
 HELP = (
     '**シフォン（AI）**\n'
     '`/user ai chat 質問` または `@Bot 質問`\n'
+    '会話1回につき 💎 50ジュエルを消費します。\n'
     '`/user ai settings` 現在の設定\n'
     '`/user ai models` 利用可能なモデル一覧（無料とは限りません）\n'
     '`/admin ai reset` このチャンネルの会話履歴を削除（サーバー管理者）\n'
@@ -185,7 +189,7 @@ def response_text(data: dict) -> tuple[str, dict]:
 
 
 class GeminiChat:
-    def __init__(self, bot, settings_path: Path | None = None):
+    def __init__(self, bot, settings_path: Path | None = None, jewel_store=None):
         self.bot = bot
         self.path = settings_path or Path(__file__).with_name('ai_settings.json')
         self.config = {}
@@ -198,6 +202,21 @@ class GeminiChat:
         self.busy = set()
         self.last_used = OrderedDict()
         self.api_slots = asyncio.Semaphore(3)
+        # `casino_service` is registered later during bot startup, so resolve it
+        # lazily at the first paid chat. Tests may inject a dedicated store.
+        self.jewel_store = jewel_store
+
+    def charge_chat(self, message):
+        store = self.jewel_store
+        if store is None:
+            service = getattr(self.bot, 'casino_service', None)
+            store = service.store if service is not None else CasinoStore()
+            self.jewel_store = store
+        message_id = getattr(message, 'id', None)
+        # Discord messages/interactions always have IDs. The fallback is only for
+        # lightweight in-process callers and remains stable for that call object.
+        event_id = f'ai_chat:{message.guild.id}:{message_id if message_id is not None else id(message)}'
+        return store.spend_ai_chat(message.guild.id, message.author.id, event_id, AI_CHAT_COST)
 
     def settings(self, guild_id):
         saved = self.config.get(str(guild_id), {})
@@ -322,6 +341,13 @@ class GeminiChat:
             raise AIError('連続利用は5秒ほど間隔をあけてください。')
         if len(self.busy) >= 3:
             raise AIError('現在AIが混み合っています。回答が終わってから試してください。')
+        try:
+            await asyncio.to_thread(self.charge_chat, message)
+        except CasinoError as exc:
+            raise AIError(str(exc)) from None
+        except (sqlite3.Error, OSError):
+            log.exception('Could not charge AI chat in guild %s', message.guild.id)
+            raise AIError('ジュエル残高を確認できませんでした。時間をおいてもう一度試してください。') from None
         settings = self.settings(message.guild.id)
         generation = {'maxOutputTokens': 16384, **thinking_config(settings['model'], settings['reasoning'])}
         old, timestamp = self.history.get(history_key, ([], 0))
@@ -406,7 +432,7 @@ class GeminiChat:
             return
         message = SimpleNamespace(
             guild=interaction.guild, channel=interaction.channel, author=interaction.user,
-            interaction=interaction, sent=False, ephemeral=ephemeral)
+            interaction=interaction, sent=False, ephemeral=ephemeral, id=getattr(interaction, 'id', None))
         try:
             await self.command(message, action + (' ' + value if value else ''))
         except AIError as exc:

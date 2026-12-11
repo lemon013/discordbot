@@ -13,6 +13,11 @@ from groq_api import DEFAULT_MODEL, GroqError, completion_payload, normalized_re
 from aki import AkiService, SCHEMA
 
 
+class JewelStore:
+    def spend_ai_chat(self, guild_id, user_id, event_id, amount):
+        return {'balance': 950, 'cost': amount}
+
+
 class Context:
     def __init__(self, value):
         self.value = value
@@ -35,7 +40,7 @@ class GroqTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.env.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.ai = GeminiChat(SimpleNamespace(), Path(self.temp.name) / 'settings.json')
+        self.ai = GeminiChat(SimpleNamespace(), Path(self.temp.name) / 'settings.json', JewelStore())
         self.response = SimpleNamespace(status=200, json=AsyncMock(return_value=completion()))
         self.sent = []
         self.session = SimpleNamespace(request=self.http_request)

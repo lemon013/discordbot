@@ -279,6 +279,35 @@ class SocialGame(discord.ui.View):
 
     async def dispatch(self, interaction, action):
         uid = interaction.user.id
+        if action == 'secret':
+            async with self.lock:
+                if uid not in self.players or self.phase not in ('ito', 'briefing', 'question', 'discussion'):
+                    text = '現在は秘密の情報を確認できません。'
+                elif self.kind == 'ito':
+                    text = f'あなたの数字は **{self.numbers[uid]}**。お題：{self.topic}\n数字そのものは公開しないでください。'
+                elif uid == self.host:
+                    text = f'あなたは **マスター**。お題：**{self.topic}**\n質問に回答し、正解したら「正解！」を押してください。'
+                elif uid == self.insider:
+                    text = f'あなたは **インサイダー**。お題：**{self.topic}**\nさりげなく正解に導き、投票で正体を隠してください。'
+                else:
+                    text = 'あなたは **庶民**。お題を当てた後、答えを知っていたインサイダーを探してください。'
+            if text == '現在は秘密の情報を確認できません。':
+                await interaction.response.send_message(text, ephemeral=True)
+                return
+            try:
+                await interaction.user.send(text, allowed_mentions=discord.AllowedMentions.none())
+            except (discord.Forbidden, discord.HTTPException):
+                await interaction.response.send_message(
+                    '秘密の情報をDMで送れませんでした。Discordの「サーバーメンバーからのDMを許可」を有効にして、もう一度押してください。',
+                    ephemeral=True)
+                return
+            async with self.lock:
+                # Mark Insider briefing as read only after its private DM succeeded.
+                if self.kind == 'insider' and self.phase == 'briefing' and uid in self.players:
+                    self.seen.add(uid)
+                    await self.update()
+            await interaction.response.send_message('秘密の情報をDMに送りました。', ephemeral=True)
+            return
         if action == 'hint':
             if self.phase == 'ito' and uid in self.players and uid not in self.played:
                 await interaction.response.send_modal(HintModal(self))
@@ -332,19 +361,6 @@ class SocialGame(discord.ui.View):
                     self.insider = RNG.choice([player for player in self.players if player != self.host])
                     self.topic, self.phase = RNG.choice(INSIDER_TOPICS), 'briefing'
                     self.arm(180); await self.update(); reply = '全員が役職を確認したら、クイズを開始してください。'
-            elif action == 'secret' and uid in self.players and self.phase in ('ito', 'briefing', 'question', 'discussion'):
-                if self.kind == 'ito':
-                    reply = f'あなたの数字は **{self.numbers[uid]}**。お題：{self.topic}\n数字そのものは公開しないでください。'
-                else:
-                    self.seen.add(uid)
-                    if uid == self.host:
-                        reply = f'あなたは **マスター**。お題：**{self.topic}**\n質問に回答し、正解したら「正解！」を押してください。'
-                    elif uid == self.insider:
-                        reply = f'あなたは **インサイダー**。お題：**{self.topic}**\nさりげなく正解に導き、投票で正体を隠してください。'
-                    else:
-                        reply = 'あなたは **庶民**。お題を当てた後、答えを知っていたインサイダーを探してください。'
-                    if self.phase == 'briefing':
-                        await self.update()
             elif action == 'play' and self.phase == 'ito' and uid in self.players:
                 if len(self.hints) != len(self.players):
                     reply = '全員がヒントを入力してから出してください。'

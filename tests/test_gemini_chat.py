@@ -16,6 +16,20 @@ import discord
 from discord.ext import commands
 
 
+class JewelStore:
+    def __init__(self, balance=500):
+        self.balance = balance
+        self.calls = []
+
+    def spend_ai_chat(self, guild_id, user_id, event_id, amount):
+        from casino import CasinoError
+        self.calls.append((guild_id, user_id, event_id, amount))
+        if self.balance < amount:
+            raise CasinoError(f'AIチャットには💎 {amount:,}ジュエル必要です。現在の残高：💎 {self.balance:,} ジュエル')
+        self.balance -= amount
+        return {'balance': self.balance, 'cost': amount}
+
+
 class Typing:
     async def __aenter__(self):
         return self
@@ -37,7 +51,8 @@ class GeminiTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name) / 'ai_settings.json'
         self.bot = SimpleNamespace(user=SimpleNamespace(id=99), add_listener=lambda *args: None)
-        self.service = GeminiChat(self.bot, self.path)
+        self.jewels = JewelStore()
+        self.service = GeminiChat(self.bot, self.path, self.jewels)
 
     async def execute(self, msg):
         if not msg.content.startswith('./ai '):
@@ -113,6 +128,19 @@ class GeminiTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.service.busy)
         self.assertEqual(msg.channel.send.call_args.args[0], 'quota')
 
+    async def test_each_real_chat_charges_fifty_before_api_and_low_balance_skips_api(self):
+        self.service.request = AsyncMock(return_value={
+            'candidates': [{'content': {'parts': [{'text': 'こんにちは'}]}}]})
+        await self.execute(message('./ai chat こんにちは'))
+        self.assertEqual((self.jewels.balance, self.jewels.calls[0][-1]), (450, 50))
+        self.service.last_used.clear()
+        self.jewels.balance = 49
+        self.service.request.reset_mock()
+        msg = message('./ai chat もう一度')
+        await self.execute(msg)
+        self.service.request.assert_not_awaited()
+        self.assertIn('50ジュエル必要', msg.channel.send.call_args.args[0])
+
     async def test_no_key_and_quota_error_are_safe(self):
         with patch.dict('os.environ', {'GEMINI_API_KEY': ''}):
             with self.assertRaisesRegex(AIError, '未設定'):
@@ -185,7 +213,7 @@ class GeminiTests(unittest.IsolatedAsyncioTestCase):
     async def test_legacy_prompt_cannot_override_system_or_leak_via_settings(self):
         self.path.write_text(json.dumps({'1': {'prompt': 'legacy-secret-prompt',
                                              'model': 'gemini-2.5-flash', 'reasoning': 'low'}}), encoding='utf-8')
-        self.service = GeminiChat(self.bot, self.path)
+        self.service = GeminiChat(self.bot, self.path, self.jewels)
         self.assertEqual(self.service.settings(1)['reasoning'], 'low')
         self.service.request = AsyncMock(return_value={
             'candidates': [{'content': {'parts': [{'text': 'こんにちはリミ！'}]}}]})
