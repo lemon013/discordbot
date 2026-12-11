@@ -218,8 +218,8 @@ def main() -> int:
 
         gamebot = start_process(
             "GameBot",
-            [str(venv_python), "-u", "bot.py"],
-            GAMEBOT_DIR,
+            [str(venv_python), "-u", "auto_update.py"],
+            ROOT,
             os.environ.copy(),
         )
         if gamebot:

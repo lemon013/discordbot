@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from itertools import product
 from pathlib import Path
 import sys
@@ -38,12 +38,30 @@ class CasinoStoreTests(unittest.TestCase):
 
     def test_jst_daily_boundary_duplicate_and_replay(self):
         now = datetime(2026, 11, 16, 14, 59, 59, tzinfo=timezone.utc).timestamp()
-        self.assertEqual(self.store.daily(1, 10, 'daily1', now)['balance'], 500)
-        self.assertEqual(self.store.daily(1, 10, 'daily1', now)['balance'], 500)
+        self.assertEqual(self.store.daily(1, 10, 'daily1', now)['balance'], 505)
+        self.assertEqual(self.store.daily(1, 10, 'daily1', now)['balance'], 505)
         with self.assertRaises(CasinoError):
             self.store.daily(1, 10, 'daily2', now)
-        self.assertEqual(self.store.daily(1, 10, 'daily3', now + 1)['balance'], 1000)
+        self.assertEqual(self.store.daily(1, 10, 'daily3', now + 1)['balance'], 1015)
         self.assertEqual(len(self.store.history(1, 10)), 2)
+
+    def test_daily_streak_increases_one_percent_and_caps_at_one_hundred(self):
+        now = datetime(2026, 11, 16, 15, 0, tzinfo=timezone.utc).timestamp()
+        first = self.store.daily(1, 10, 'streak-1', now)
+        second = self.store.daily(1, 10, 'streak-2', now + 86400)
+        self.assertEqual((first['streak'], first['bonus_percent'], first['reward']), (1, 1, 505))
+        self.assertEqual((second['streak'], second['bonus_percent'], second['reward']), (2, 2, 510))
+        with closing(self.store.connect()) as db, db:
+            db.execute('UPDATE casino_wallets SET daily_streak=100,last_daily=? WHERE guild_id=? AND user_id=?',
+                       (datetime.fromtimestamp(now + 86400, timezone.utc).astimezone(timezone(timedelta(hours=9))).date().isoformat(), 1, 10))
+        capped = self.store.daily(1, 10, 'streak-cap', now + 2 * 86400)
+        self.assertEqual((capped['streak'], capped['bonus_percent'], capped['reward']), (100, 100, 1000))
+
+    def test_daily_streak_resets_after_a_gap(self):
+        now = datetime(2026, 11, 16, 15, 0, tzinfo=timezone.utc).timestamp()
+        self.store.daily(1, 10, 'gap-1', now)
+        reset = self.store.daily(1, 10, 'gap-2', now + 2 * 86400)
+        self.assertEqual((reset['streak'], reset['bonus_percent'], reset['reward']), (1, 1, 505))
 
     def test_all_slot_outcomes_and_payouts(self):
         total = 0
@@ -96,7 +114,7 @@ class CasinoStoreTests(unittest.TestCase):
             self.assertTrue(all(result['balance'] == 1090 for result in results))
             self.assertEqual(rng.call_count, 1)
             list(pool.map(lambda _: self.store.daily(1, 10, 'same-daily', now=100), range(12)))
-        self.assertEqual(self.store.balance(1, 10), 1590)
+        self.assertEqual(self.store.balance(1, 10), 1595)
         self.assertEqual(len(self.store.history(1, 10)), 2)
 
     def test_concurrent_distinct_bets_cannot_double_spend(self):
@@ -183,6 +201,81 @@ class CasinoStoreTests(unittest.TestCase):
         self.assertEqual(self.store.balance(1, 20), 0)
         self.assertEqual(self.store.history(1, 10), [])
 
+    def test_gift_code_lifecycle_guild_scope_and_leading_zero(self):
+        created = self.store.create_gift_code(1, 99, 300, 24, '01234567', now=100)
+        self.assertEqual(created['code'], '01234567')
+        claimed = self.store.redeem_gift_code(1, 10, '01234567', now=101)
+        self.assertEqual((claimed['reward'], claimed['balance']), (300, 300))
+        with self.assertRaises(CasinoError):
+            self.store.redeem_gift_code(1, 10, '01234567', now=102)
+        with self.assertRaises(CasinoError):
+            self.store.redeem_gift_code(2, 20, '01234567', now=102)
+        with self.assertRaises(CasinoError):
+            self.store.redeem_gift_code(1, 20, '01234567', now=100 + 24 * 3600)
+        rows, total = self.store.list_gift_codes(1)
+        self.assertEqual((total, rows[0]['claimed_count']), (1, 1))
+        self.assertEqual(CasinoStore(self.path).balance(1, 10), 300)
+
+    def test_gift_code_validates_and_generated_collisions_retry(self):
+        for amount, hours, code in [(0, 24, None), (301, 24, None), (1, 23, None),
+                                    (1, 169, None), (1, 24, '1234567a')]:
+            with self.assertRaises(CasinoError):
+                self.store.create_gift_code(1, 99, amount, hours, code)
+        with patch.object(self.store, '_gift_code', side_effect=['00000001', '00000002']):
+            self.store.create_gift_code(1, 99, 1, 24, '00000001')
+            self.assertEqual(self.store.create_gift_code(1, 99, 1, 24)['code'], '00000002')
+        with self.assertRaises(CasinoError):
+            self.store.create_gift_code(1, 99, 1, 24, '00000001')
+
+    def test_disabled_gift_code_cannot_be_redeemed(self):
+        self.store.create_gift_code(1, 99, 100, 24, '12345678', now=100)
+        self.store.disable_gift_code(1, '12345678')
+        rows, total = self.store.list_gift_codes(1)
+        self.assertEqual((total, rows[0]['disabled']), (1, 1))
+        with self.assertRaises(CasinoError):
+            self.store.redeem_gift_code(1, 10, '12345678', now=101)
+        with self.assertRaises(CasinoError):
+            self.store.disable_gift_code(1, '12345678')
+
+    def test_gift_code_disabled_column_migrates_existing_database(self):
+        legacy = Path(self.temp.name) / 'legacy-casino.sqlite3'
+        with closing(sqlite3.connect(legacy)) as db, db:
+            db.execute('''CREATE TABLE jewel_gift_codes (
+                code TEXT PRIMARY KEY, guild_id INTEGER NOT NULL, created_by INTEGER NOT NULL,
+                amount INTEGER NOT NULL, expires_at REAL NOT NULL, created_at REAL NOT NULL)''')
+        migrated = CasinoStore(legacy)
+        with closing(migrated.connect()) as db:
+            columns = {row['name'] for row in db.execute('PRAGMA table_info(jewel_gift_codes)')}
+        self.assertIn('disabled', columns)
+
+    def test_concurrent_gift_code_claim_only_pays_once_and_rolls_back_claim_failure(self):
+        self.store.create_gift_code(1, 99, 200, 24, '12345678', now=100)
+        def claim(_):
+            try:
+                return self.store.redeem_gift_code(1, 10, '12345678', now=101)
+            except CasinoError:
+                return None
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(claim, range(12)))
+        self.assertEqual(sum(result is not None for result in results), 1)
+        self.assertEqual(self.store.balance(1, 10), 200)
+        self.store.create_gift_code(1, 99, 100, 24, '87654321', now=100)
+        with closing(self.store.connect()) as db, db:
+            db.execute("CREATE TRIGGER refuse_giftcode BEFORE INSERT ON casino_transactions WHEN NEW.kind='giftcode' BEGIN SELECT RAISE(ABORT, 'test failure'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.redeem_gift_code(1, 20, '87654321', now=101)
+        with closing(self.store.connect()) as db:
+            self.assertIsNone(db.execute('SELECT 1 FROM jewel_gift_code_claims WHERE code=? AND user_id=?', ('87654321', 20)).fetchone())
+
+    def test_ai_chat_charge_is_atomic_replay_safe_and_requires_balance(self):
+        with self.assertRaises(CasinoError):
+            self.store.spend_ai_chat(1, 10, 'ai:one')
+        self.seed(1, 10, 100)
+        first = self.store.spend_ai_chat(1, 10, 'ai:one')
+        self.assertEqual((first['cost'], first['balance']), (50, 50))
+        self.assertEqual(self.store.spend_ai_chat(1, 10, 'ai:one'), first)
+        self.assertEqual(self.store.balance(1, 10), 50)
+
 
 class CasinoCommandTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -228,6 +321,8 @@ class CasinoCommandTests(unittest.IsolatedAsyncioTestCase):
             service = register_casino(bot)
         self.assertEqual({c.name for c in bot.tree.get_command('casino').commands}, {'slot', 'coinflip', 'dice', 'help', 'blackjack'})
         self.assertEqual({c.name for c in bot.tree.get_command('jewel').commands}, {'balance', 'daily', 'history', 'leaderboard', 'edit', 'give'})
+        self.assertEqual({c.name for c in bot.tree.get_command('admin').get_command('jewel').commands}, {'giftcode', 'giftlist'})
+        self.assertEqual({c.name for c in bot.tree.get_command('user').get_command('jewel').commands}, {'code'})
         service.execute = AsyncMock()
         await bot.tree.get_command('casino').get_command('dice').callback('interaction', 100, 6)
         service.execute.assert_awaited_once_with('interaction', 'dice', wager=100, choice=6)

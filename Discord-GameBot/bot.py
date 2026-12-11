@@ -16,6 +16,7 @@ load_dotenv()
 TOKEN = os.getenv('DISCORD_BOT_TOKEN')
 TEST_GUILD_ID = os.getenv('TEST_GUILD_ID')
 CLOUD_MODE = os.getenv('CLOUD_MODE', '').lower() in ('1', 'true', 'yes')
+BOT_VERSION = 'v1.9.0'
 MIN_PLAYERS, MAX_PLAYERS = 3, 20
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger('wordwolfex')
@@ -667,6 +668,7 @@ def running_version_message() -> str:
         except (OSError, subprocess.SubprocessError, ValueError):
             pass
     return (
+        f'バージョン：{BOT_VERSION}\n'
         f'コード更新日時：{updated}\n'
         f'Bot起動日時：{started:%Y-%m-%d %H:%M:%S} JST'
     )
@@ -814,6 +816,7 @@ from leveling import register_leveling
 bot.leveling_service = register_leveling(bot)
 from casino import register_casino
 casino_service = register_casino(bot)
+bot.casino_service = casino_service
 from tickets import register_tickets
 register_tickets(bot, casino_service.store)
 from solo_rewards import SoloRewards

@@ -20,7 +20,7 @@ import discord
 from discord.ext import commands
 from casino import CasinoStore
 from leveling import LevelStore, threshold
-from shop import ShopStore, ShopError, ShopService, ShopView, ConfirmView, ITEMS, CATEGORIES, PAGE_SIZE, category_page, signed_snapshot, register_shop
+from shop import ShopStore, ShopError, ShopService, ShopView, ConfirmView, ITEMS, CATEGORIES, PAGE_SIZE, cashback_rate, category_page, signed_snapshot, register_shop
 
 
 class ShopStoreTests(unittest.TestCase):
@@ -100,6 +100,18 @@ class ShopStoreTests(unittest.TestCase):
         result = self.store.buy(1, 10, 'max', 'xp5')
         self.assertEqual((result['before'], result['after']), (100, 100))
         self.assertEqual(self.levels.rank(1, 10)[0]['shop_xp'], 10)
+
+    def test_cosmetic_cashback_uses_current_level_tier_and_not_re_equip(self):
+        self.levels.edit(1, 10, 'level', 'set', 60)
+        result = self.store.buy(1, 10, 'cashback', 'record_camera')
+        self.assertEqual((result['cashback_level'], result['cashback_rate'], result['cashback']), (60, 5, 100))
+        self.assertEqual(result['balance'], 48100)
+        reequipped = self.store.buy(1, 10, 'cashback-reequip', 'record_camera')
+        self.assertEqual((reequipped['price'], reequipped['cashback']), (0, 0))
+
+    def test_cashback_rate_tiers(self):
+        self.assertEqual([cashback_rate(level) for level in (0, 19, 20, 39, 40, 59, 60, 79, 80, 100)],
+                         [0, 0, 1, 1, 3, 3, 5, 5, 10, 10])
 
     def test_signed_snapshot_and_cross_language_validation(self):
         secret = 'test-shop-secret-' * 3

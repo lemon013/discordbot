@@ -8,14 +8,15 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import secrets
 import sqlite3
 import time
 
 import discord
 from discord import app_commands
-from command_groups import get_group, get_subgroup
 from storage import database_path, mark_initialized
+from command_groups import get_subgroup
 
 log = logging.getLogger(__name__)
 INITIAL_JEWELS = 0
@@ -25,7 +26,7 @@ MAX_BALANCE = 10**15
 SYMBOLS = ('💎', '⭐', '🔔', '🍒', '🍇', '🍋')
 TRIPLE_MULTIPLIERS = (50, 20, 15, 10, 8, 5)
 JST = timezone(timedelta(hours=9))
-GAME_NAMES = dict(slot='スロット', coinflip='コイントス', dice='サイコロ', highlow='ハイ＆ロー')
+GAME_NAMES = dict(slot='スロット', coinflip='コイントス', dice='サイコロ')
 
 
 class CasinoError(Exception):
@@ -36,19 +37,14 @@ def draw(game, wager, choice=None):
     if game == 'slot':
         reels = [secrets.randbelow(len(SYMBOLS)) for _ in range(3)]
         distinct = len(set(reels))
-        multiplier = TRIPLE_MULTIPLIERS[reels[0]] if distinct == 1 else 0
-        return {'outcome': ' '.join(SYMBOLS[index] for index in reels), 'payout': (wager * 5 + 3) // 4 if distinct == 2 else wager * multiplier}
+        multiplier = TRIPLE_MULTIPLIERS[reels[0]] if distinct == 1 else (1 if distinct == 2 else 0)
+        return {'outcome': ' '.join(SYMBOLS[index] for index in reels), 'payout': wager * multiplier}
     if game == 'coinflip':
         face = secrets.randbelow(2)
         return {'outcome': ('表', '裏')[face], 'choice': ('表', '裏')[choice],
-                'payout': wager * 2 if face == choice else 0}
-    if game == 'highlow':
-        first, second = (secrets.randbelow(13) + 1 for _ in range(2))
-        correct = second > first if choice == 1 else second < first
-        return {'outcome': f'{first} → {second}', 'choice': '高い' if choice == 1 else '低い',
-                'payout': wager * 13 // 6 if correct else 0}
+                'payout': wager * 19 // 10 if face == choice else 0}
     number = secrets.randbelow(6) + 1
-    return {'outcome': str(number), 'choice': str(choice), 'payout': wager * 6 if number == choice else 0}
+    return {'outcome': str(number), 'choice': str(choice), 'payout': wager * 11 // 2 if number == choice else 0}
 
 
 class CasinoStore:
@@ -60,15 +56,10 @@ class CasinoStore:
             from ticket_store import initialize
             initialize(db)
             db.executescript('''
-                CREATE TABLE IF NOT EXISTS party_wagers (
-                    game_id TEXT NOT NULL, guild_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
-                    amount INTEGER NOT NULL, expires_at REAL NOT NULL,
-                    PRIMARY KEY(game_id,user_id));
-                CREATE INDEX IF NOT EXISTS party_wager_expiry ON party_wagers(expires_at);
-                CREATE INDEX IF NOT EXISTS party_wager_wallet ON party_wagers(guild_id,user_id);
                 CREATE TABLE IF NOT EXISTS casino_wallets (
                     guild_id INTEGER NOT NULL,user_id INTEGER NOT NULL,
-                    balance INTEGER NOT NULL CHECK(balance>=0),last_daily TEXT,last_play REAL,
+                    balance INTEGER NOT NULL CHECK(balance>=0),last_daily TEXT,
+                    daily_streak INTEGER NOT NULL DEFAULT 0,last_play REAL,
                     PRIMARY KEY(guild_id,user_id));
                 CREATE TABLE IF NOT EXISTS casino_transactions (
                     event_id TEXT PRIMARY KEY,guild_id INTEGER NOT NULL,user_id INTEGER NOT NULL,
@@ -76,7 +67,24 @@ class CasinoStore:
                     payload TEXT NOT NULL,created_at REAL NOT NULL);
                 CREATE INDEX IF NOT EXISTS casino_history ON casino_transactions(guild_id,user_id,created_at DESC);
                 CREATE INDEX IF NOT EXISTS casino_ranking ON casino_wallets(guild_id,balance DESC,user_id);
+                CREATE TABLE IF NOT EXISTS jewel_gift_codes (
+                    code TEXT PRIMARY KEY CHECK(length(code)=8),
+                    guild_id INTEGER NOT NULL, created_by INTEGER NOT NULL,
+                    amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 300),
+                    expires_at REAL NOT NULL, created_at REAL NOT NULL,
+                    disabled INTEGER NOT NULL DEFAULT 0);
+                CREATE INDEX IF NOT EXISTS jewel_gift_codes_guild ON jewel_gift_codes(guild_id,expires_at DESC,code);
+                CREATE TABLE IF NOT EXISTS jewel_gift_code_claims (
+                    code TEXT NOT NULL REFERENCES jewel_gift_codes(code),
+                    user_id INTEGER NOT NULL, claimed_at REAL NOT NULL,
+                    PRIMARY KEY(code,user_id));
             ''')
+            wallet_columns = {row['name'] for row in db.execute('PRAGMA table_info(casino_wallets)')}
+            if 'daily_streak' not in wallet_columns:
+                db.execute('ALTER TABLE casino_wallets ADD COLUMN daily_streak INTEGER NOT NULL DEFAULT 0')
+            gift_code_columns = {row['name'] for row in db.execute('PRAGMA table_info(jewel_gift_codes)')}
+            if 'disabled' not in gift_code_columns:
+                db.execute('ALTER TABLE jewel_gift_codes ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0')
         mark_initialized(self.path)
 
     def connect(self):
@@ -100,24 +108,15 @@ class CasinoStore:
         return json.loads(row['payload'])
 
     @staticmethod
-    def check_balance(db, guild_id, user_id, balance):
-        if not 0 <= balance <= MAX_BALANCE:
-            raise CasinoError('ジュエルの保有上限を超えるため処理できません。')
-        reserved = db.execute(
-            '''SELECT COALESCE(SUM(
-                (SELECT SUM(amount) FROM party_wagers AS pot WHERE pot.game_id = entry.game_id) * 5 / 4
-            ), 0) FROM party_wagers AS entry WHERE guild_id=? AND user_id=?''',
-            (guild_id, user_id),
-        ).fetchone()[0]
-        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='blackjack_rounds'").fetchone():
-            reserved += sum(row[0] * 5 // 2 for row in db.execute(
-                "SELECT wager FROM blackjack_rounds WHERE guild_id=? AND user_id=? AND status='active'", (guild_id, user_id)))
-        if balance + reserved > MAX_BALANCE:
-            raise CasinoError('進行中のゲームの払い戻し分を確保するため、保有上限付近では処理できません。')
-    @staticmethod
     def finish(db, event_id, guild_id, user_id, kind, old_balance, result, now):
         balance = result['balance']
-        CasinoStore.check_balance(db, guild_id, user_id, balance)
+        if not 0 <= balance <= MAX_BALANCE:
+            raise CasinoError('ジュエルの保有上限を超えるため処理できません。')
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='blackjack_rounds'").fetchone():
+            reserved = sum(row[0] * 5 // 2 for row in db.execute(
+                "SELECT wager FROM blackjack_rounds WHERE guild_id=? AND user_id=? AND status='active'", (guild_id, user_id)))
+            if balance + reserved > MAX_BALANCE:
+                raise CasinoError('ブラックジャックの払い戻し分を確保するため、保有上限付近では処理できません。')
         db.execute('UPDATE casino_wallets SET balance=? WHERE guild_id=? AND user_id=?', (balance, guild_id, user_id))
         db.execute('INSERT INTO casino_transactions VALUES(?,?,?,?,?,?,?,?)',
                    (event_id, guild_id, user_id, kind, balance - old_balance, balance,
@@ -164,8 +163,14 @@ class CasinoStore:
             wallet = self.wallet(db, guild_id, user_id)
             if wallet['last_daily'] and wallet['last_daily'] >= day:
                 raise CasinoError('本日のデイリー報酬は受け取り済みです。日本時間0時にリセットされます。')
-            result = dict(balance=wallet['balance'] + DAILY_JEWELS, reward=DAILY_JEWELS)
-            db.execute('UPDATE casino_wallets SET last_daily=? WHERE guild_id=? AND user_id=?', (day, guild_id, user_id))
+            yesterday = (datetime.fromisoformat(day).date() - timedelta(days=1)).isoformat()
+            streak = min(100, wallet['daily_streak'] + 1) if wallet['last_daily'] == yesterday else 1
+            bonus_percent = streak
+            reward = DAILY_JEWELS * (100 + bonus_percent) // 100
+            result = dict(balance=wallet['balance'] + reward, reward=reward, base_reward=DAILY_JEWELS,
+                          streak=streak, bonus_percent=bonus_percent)
+            db.execute('UPDATE casino_wallets SET last_daily=?,daily_streak=? WHERE guild_id=? AND user_id=?',
+                       (day, streak, guild_id, user_id))
             return self.finish(db, event_id, guild_id, user_id, 'daily', wallet['balance'], result, now)
 
     def prepare_game_db(self, db):
@@ -188,8 +193,6 @@ class CasinoStore:
             raise CasinoError(f'賭け金は{MIN_BET}〜{MAX_BET:,}ジュエルで指定してください。')
         if game == 'coinflip' and choice not in (0, 1):
             raise CasinoError('表または裏を選んでください。')
-        if game == 'highlow' and choice not in (0, 1):
-            raise CasinoError('高い・低いのどちらかを選んでください。')
         if game == 'dice' and (not isinstance(choice, int) or not 1 <= choice <= 6):
             raise CasinoError('1〜6を選んでください。')
         now = time.time() if now is None else now
@@ -252,6 +255,106 @@ class CasinoStore:
             self.finish(db, event_id + ':received', guild_id, recipient_id, 'gift_receive', recipient['balance'], received, now)
             return sent
 
+    def spend_ai_chat(self, guild_id, user_id, event_id, amount=50, now=None):
+        """Debit one AI-chat charge exactly once before the provider is contacted."""
+        if not isinstance(amount, int) or amount < 1:
+            raise ValueError('Invalid AI chat charge')
+        now = time.time() if now is None else now
+        with closing(self.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            previous = self.replay(db, event_id, guild_id, user_id, 'ai_chat')
+            if previous is not None:
+                return previous
+            wallet = self.wallet(db, guild_id, user_id)
+            if wallet['balance'] < amount:
+                raise CasinoError(f'AIチャットには💎 {amount:,}ジュエル必要です。現在の残高：💎 {wallet["balance"]:,} ジュエル')
+            result = dict(balance=wallet['balance'] - amount, cost=amount)
+            return self.finish(db, event_id, guild_id, user_id, 'ai_chat', wallet['balance'], result, now)
+
+    @staticmethod
+    def _gift_code():
+        # randbelow keeps leading zeroes, unlike converting a random integer to str.
+        return ''.join(str(secrets.randbelow(10)) for _ in range(8))
+
+    def create_gift_code(self, guild_id, creator_id, amount, expires_hours, code=None, now=None):
+        """Create a guild-local redeemable code, retrying only generated collisions."""
+        if not isinstance(amount, int) or not 1 <= amount <= 300:
+            raise CasinoError('配布ジュエルは1〜300で指定してください。')
+        if not isinstance(expires_hours, int) or not 24 <= expires_hours <= 168:
+            raise CasinoError('有効期限は24〜168時間で指定してください。')
+        if code is not None and (not isinstance(code, str) or not re.fullmatch(r'\d{8}', code)):
+            raise CasinoError('ギフトコードは8桁の数字で指定してください。')
+        now = time.time() if now is None else now
+        expires_at = now + expires_hours * 3600
+        # A generated code has 100 million possibilities.  Retrying protects the
+        # unique database constraint without weakening caller-supplied conflicts.
+        for _ in range(100 if code is None else 1):
+            candidate = self._gift_code() if code is None else code
+            try:
+                with closing(self.connect()) as db, db:
+                    db.execute('INSERT INTO jewel_gift_codes(code,guild_id,created_by,amount,expires_at,created_at) VALUES(?,?,?,?,?,?)',
+                               (candidate, guild_id, creator_id, amount, expires_at, now))
+                return dict(code=candidate, guild_id=guild_id, creator_id=creator_id,
+                            amount=amount, expires_at=expires_at, created_at=now)
+            except sqlite3.IntegrityError:
+                if code is not None:
+                    raise CasinoError('そのギフトコードはすでに使用されています。別のコードを指定してください。')
+        raise CasinoError('ギフトコードの生成に失敗しました。もう一度お試しください。')
+
+    def list_gift_codes(self, guild_id, page=1, page_size=10):
+        if not isinstance(page, int) or page < 1:
+            raise ValueError('Invalid page')
+        with closing(self.connect()) as db:
+            rows = db.execute('''
+                SELECT c.code,c.created_by,c.amount,c.expires_at,c.created_at,c.disabled,
+                       COUNT(r.user_id) AS claimed_count
+                FROM jewel_gift_codes AS c
+                LEFT JOIN jewel_gift_code_claims AS r ON r.code=c.code
+                WHERE c.guild_id=?
+                GROUP BY c.code
+                ORDER BY c.created_at DESC,c.code DESC
+                LIMIT ? OFFSET ?''', (guild_id, page_size, (page - 1) * page_size)).fetchall()
+            total = db.execute('SELECT COUNT(*) FROM jewel_gift_codes WHERE guild_id=?', (guild_id,)).fetchone()[0]
+        return [dict(row) for row in rows], total
+
+    def disable_gift_code(self, guild_id, code):
+        """Irreversibly disable one code in its owning guild."""
+        if not isinstance(code, str) or not re.fullmatch(r'\d{8}', code):
+            raise CasinoError('ギフトコードは8桁の数字で指定してください。')
+        with closing(self.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            gift = db.execute('SELECT * FROM jewel_gift_codes WHERE code=? AND guild_id=?',
+                              (code, guild_id)).fetchone()
+            if gift is None:
+                raise CasinoError('このギフトコードは存在しないか、このサーバーのものではありません。')
+            if gift['disabled']:
+                raise CasinoError('このギフトコードはすでに無効化されています。')
+            db.execute('UPDATE jewel_gift_codes SET disabled=1 WHERE code=? AND guild_id=?', (code, guild_id))
+            return dict(gift)
+
+    def redeem_gift_code(self, guild_id, user_id, code, now=None):
+        if not isinstance(code, str) or not re.fullmatch(r'\d{8}', code):
+            raise CasinoError('ギフトコードは8桁の数字で入力してください。')
+        now = time.time() if now is None else now
+        with closing(self.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            gift = db.execute('SELECT * FROM jewel_gift_codes WHERE code=? AND guild_id=?', (code, guild_id)).fetchone()
+            if gift is None:
+                raise CasinoError('このギフトコードは存在しないか、このサーバーでは利用できません。')
+            if gift['disabled']:
+                raise CasinoError('このギフトコードは無効化されています。')
+            if now >= gift['expires_at']:
+                raise CasinoError('このギフトコードは有効期限切れです。')
+            if db.execute('SELECT 1 FROM jewel_gift_code_claims WHERE code=? AND user_id=?', (code, user_id)).fetchone():
+                raise CasinoError('このギフトコードは受取済みです（1人1回まで）。')
+            wallet = self.wallet(db, guild_id, user_id)
+            result = dict(balance=wallet['balance'] + gift['amount'], reward=gift['amount'], code=code)
+            # The claim row and wallet ledger entry are in this one IMMEDIATE transaction.
+            db.execute('INSERT INTO jewel_gift_code_claims(code,user_id,claimed_at) VALUES(?,?,?)', (code, user_id, now))
+            self.finish(db, f'giftcode:{guild_id}:{code}:{user_id}', guild_id, user_id,
+                        'giftcode', wallet['balance'], result, now)
+            return result
+
     def leaderboard(self, guild_id):
         with closing(self.connect()) as db:
             return [dict(row) for row in db.execute(
@@ -304,7 +407,9 @@ class Casino:
                 text = f"<@{user_id}> の残高：**💎 {balance:,} ジュエル**"
             elif action == 'daily':
                 result = await asyncio.to_thread(self.store.daily, guild_id, user_id, event_id)
-                text = f"🎁 デイリー報酬 **💎 {result['reward']:,} ジュエル** を受け取りました！\n残高：💎 {result['balance']:,} ジュエル"
+                text = (f"🎁 デイリー報酬 **💎 {result['reward']:,} ジュエル** を受け取りました！"
+                        f"\n連続受取：{result['streak']}日（+{result['bonus_percent']}%）"
+                        f"\n残高：💎 {result['balance']:,} ジュエル")
             elif action == 'gift':
                 result = await asyncio.to_thread(self.store.gift, guild_id, interaction.user.id, member.id,
                                                  event_id, values['amount'])
@@ -321,18 +426,17 @@ class Casino:
             elif action == 'history':
                 rows = await asyncio.to_thread(self.store.history, guild_id, user_id)
                 text = '**💎 最近のジュエル履歴（最大10件）**\n' + ('\n'.join(
-                    f"<t:{int(row['created_at'])}:f> {GAME_NAMES.get(row['kind'], {'solo_reward': 'ソロゲーム報酬', 'level_reward': 'レベルアップ報酬', 'daily': 'デイリー', 'edit': '管理者編集', 'gift_send': '送金', 'gift_receive': '受取', 'shop': 'ショップ', 'party_bet': '対戦ゲームの賭け金', 'party_payout': '対戦ゲームの払い戻し', 'party_refund': '対戦ゲームの返金', 'blackjack_bet': 'ブラックジャック掛け金', 'blackjack': 'ブラックジャック払い戻し'}.get(row['kind'], row['kind']))}：💎 {row['delta']:+,} / 残高 {row['balance_after']:,}"
+                    f"<t:{int(row['created_at'])}:f> {GAME_NAMES.get(row['kind'], {'solo_reward': 'ソロゲーム報酬', 'level_reward': 'レベルアップ報酬', 'daily': 'デイリー', 'edit': '管理者編集', 'gift_send': '送金', 'gift_receive': '受取', 'shop': 'ショップ', 'blackjack_bet': 'ブラックジャック掛け金', 'blackjack': 'ブラックジャック払い戻し'}.get(row['kind'], row['kind']))}：💎 {row['delta']:+,} / 残高 {row['balance_after']:,}"
                     for row in rows) or 'まだ履歴がありません。')
             else:
                 text = ('**🎰 カジノ / 💎ジュエル**\n初期残高：0ジュエル。デイリー：500ジュエル（日本時間0時更新）。\n'
-                        '`/user jewel balance` 残高 / `/user jewel daily` デイリー / `/user jewel history` 履歴\n'
-                        '`/user jewel leaderboard` ランキング / `/admin jewel edit` 管理者編集 / `/user jewel gift` ジュエルを送る\n'
-                        '`/user casino slot`：3つ揃い 💎50倍 / ⭐20倍 / 🔔15倍 / 🍒10倍 / 🍇8倍 / 🍋5倍。2つ揃いは1.25倍（端数切り上げ）。\n'
-                        '`/user casino coinflip`：表・裏を当てると2倍。\n'
-                        '`/user casino dice`：1〜6を当てると6倍。\n'
-                        '`/user casino highlow`：1〜13の2枚目が1枚目より高いか低いかを予想。当たりは13/6倍（約2.17倍）。同値は外れ。\n'
-                        '`/user casino blackjack`：ヒット・スタンドで21を目指す。通常勝利2.25倍（端数切り上げ）、最初の21は2.5倍、引き分けは返却。\n'
-                        '賭け金：10〜10,000。倍率は賭け金を含む払い戻しで、原則小数点以下切り捨て。外れは0。\n'
+                        '`/jewel balance` 残高 / `/jewel daily` デイリー / `/jewel history` 履歴\n'
+                        '`/jewel leaderboard` ランキング / `/jewel edit` 管理者編集 / `/gift` ジュエルを送る\n'
+                        '`/casino slot`：3つ揃い 💎50倍 / ⭐20倍 / 🔔15倍 / 🍒10倍 / 🍇8倍 / 🍋5倍。2つ揃いは1倍。\n'
+                        '`/casino coinflip`：表・裏を当てると1.9倍。\n'
+                        '`/casino dice`：1〜6を当てると5.5倍。\n'
+                        '`/casino blackjack`：ヒット・スタンドで21を目指す。通常勝利2倍、最初の21は2.5倍、引き分けは返却。\n'
+                        '賭け金：10〜10,000。倍率は賭け金を含む払い戻しで、小数点以下切り捨て。外れは0。\n'
                         'ジュエルはこのサーバー内のゲーム用通貨です。')
             await interaction.edit_original_response(content=text, allowed_mentions=discord.AllowedMentions.none())
         except CasinoError as error:
@@ -342,11 +446,61 @@ class Casino:
             await interaction.edit_original_response(content='ジュエルの保存に失敗しました。管理者にお知らせください。')
 
 
+def gift_code_list_text(rows, total, page):
+    if not rows:
+        return 'このページにギフトコードはありません。' if total else '作成されたギフトコードはありません。'
+    entries = []
+    for row in rows:
+        status = ' / **無効**' if row['disabled'] else ''
+        entries.append(
+            f"`{row['code']}` — 作成者 <@{row['created_by']}> / 💎 {row['amount']:,} / "
+            f"受取 {row['claimed_count']:,}人 / 期限 <t:{int(row['expires_at'])}:F>{status}")
+    return f'**ギフトコード一覧（{total}件・{page}ページ目）**\n' + '\n'.join(entries)
+
+
+class GiftCodeListView(discord.ui.View):
+    """Short-lived, owner-only disable controls for an ephemeral gift-code list."""
+    def __init__(self, service, guild_id, owner_id, page, rows, total):
+        super().__init__(timeout=300)
+        self.service = service
+        self.guild_id = guild_id
+        self.owner_id = owner_id
+        self.page = page
+        self.total = total
+        for row in rows:
+            button = discord.ui.Button(
+                label=f"無効化 {row['code']}", style=discord.ButtonStyle.danger,
+                custom_id=f"giftcode:disable:{row['code']}", disabled=bool(row['disabled']))
+            button.callback = self._disable_callback(row['code'])
+            self.add_item(button)
+
+    def _disable_callback(self, code):
+        async def callback(interaction):
+            permissions = getattr(interaction.user, 'guild_permissions', None)
+            if interaction.user.id != self.owner_id or not getattr(permissions, 'manage_guild', False):
+                await interaction.response.send_message('この一覧を表示した管理者だけが無効化できます。', ephemeral=True)
+                return
+            try:
+                await asyncio.to_thread(self.service.store.disable_gift_code, self.guild_id, code)
+                rows, total = await asyncio.to_thread(self.service.store.list_gift_codes, self.guild_id, self.page)
+                view = GiftCodeListView(self.service, self.guild_id, self.owner_id, self.page, rows, total)
+                await interaction.response.edit_message(
+                    content=gift_code_list_text(rows, total, self.page), view=view,
+                    allowed_mentions=discord.AllowedMentions.none())
+            except CasinoError as error:
+                await interaction.response.send_message(str(error), ephemeral=True)
+            except (sqlite3.Error, OSError):
+                log.exception('Gift code disabling failed in guild %s', self.guild_id)
+                await interaction.response.send_message('ギフトコードを無効化できませんでした。管理者にお知らせください。', ephemeral=True)
+        return callback
+
+
 def register_casino(bot):
     service = Casino(bot)
-    casino = get_subgroup(bot, 'user', 'casino', 'ジュエルで遊ぶカジノ')
-    jewel = get_subgroup(bot, 'user', 'jewel', 'ジュエルの残高・報酬')
+    casino = app_commands.Group(name='casino', description='💎ジュエルで遊ぶカジノ', guild_only=True)
+    jewel = app_commands.Group(name='jewel', description='💎ジュエルの残高・報酬', guild_only=True)
     admin_jewel = get_subgroup(bot, 'admin', 'jewel', 'ジュエルの管理')
+    user_jewel = get_subgroup(bot, 'user', 'jewel', 'ジュエルの受取・確認')
 
     @casino.command(name='help', description='カジノの遊び方・配当を表示します')
     async def help_command(interaction: discord.Interaction):
@@ -368,12 +522,6 @@ def register_casino(bot):
     async def dice(interaction: discord.Interaction, wager: app_commands.Range[int, 10, 10000], number: app_commands.Range[int, 1, 6]):
         await service.execute(interaction, 'dice', wager=wager, choice=number)
 
-    @casino.command(name='highlow', description='2枚目の数字が1枚目より高いか低いかを予想します')
-    @app_commands.choices(direction=[app_commands.Choice(name='低い', value=0), app_commands.Choice(name='高い', value=1)])
-    @app_commands.describe(wager='賭けるジュエル（10〜10000）', direction='1枚目に対する2枚目の数字')
-    async def highlow(interaction: discord.Interaction, wager: app_commands.Range[int, 10, 10000], direction: int):
-        await service.execute(interaction, 'highlow', wager=wager, choice=direction)
-
     @jewel.command(name='balance', description='ジュエル残高を確認します')
     async def balance(interaction: discord.Interaction, member: discord.Member | None = None):
         await service.execute(interaction, 'balance', member=member)
@@ -390,14 +538,68 @@ def register_casino(bot):
     async def leaderboard(interaction: discord.Interaction):
         await service.execute(interaction, 'leaderboard')
 
-    @admin_jewel.command(name='edit', description='ジュエルを加算・減算・指定します（サーバー管理者）')
+    @jewel.command(name='edit', description='ジュエルを加算・減算・指定します（サーバー管理者）')
     @app_commands.default_permissions(manage_guild=True)
-    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.choices(mode=[app_commands.Choice(name='加算', value='add'), app_commands.Choice(name='減算', value='subtract'), app_commands.Choice(name='指定', value='set')])
     async def edit(interaction: discord.Interaction, mode: str, amount: app_commands.Range[int, 0, 1000000000], member: discord.Member | None = None):
         await service.execute(interaction, 'edit', mode=mode, amount=amount, member=member)
 
-    @jewel.command(name='gift', description='相手に💎ジュエルを送ります')
+    @admin_jewel.command(name='giftcode', description='ジュエル配布用の8桁ギフトコードを作成します')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
+    @app_commands.describe(jewel='1人あたりの配布ジュエル（1〜300）', expires='有効期限（24〜168時間）',
+                           code='任意の8桁数字（未指定ならランダム生成）')
+    async def create_giftcode(interaction: discord.Interaction, jewel: app_commands.Range[int, 1, 300],
+                              expires: app_commands.Range[int, 24, 168], code: str | None = None):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            result = await asyncio.to_thread(service.store.create_gift_code, interaction.guild_id,
+                                             interaction.user.id, jewel, expires, code)
+            await interaction.edit_original_response(
+                content=(f"ギフトコードを作成しました。\nコード：`{result['code']}`\n"
+                         f"配布：1人あたり 💎 {result['amount']:,}\n有効期限：<t:{int(result['expires_at'])}:F>"),
+                allowed_mentions=discord.AllowedMentions.none())
+        except CasinoError as error:
+            await interaction.edit_original_response(content=str(error), allowed_mentions=discord.AllowedMentions.none())
+        except (sqlite3.Error, OSError):
+            log.exception('Gift code creation failed in guild %s', interaction.guild_id)
+            await interaction.edit_original_response(content='ギフトコードを保存できませんでした。管理者にお知らせください。')
+
+    @admin_jewel.command(name='giftlist', description='このサーバーのギフトコード一覧・無効化を表示します')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
+    @app_commands.describe(page='ページ番号（1ページ10件）')
+    async def list_giftcode(interaction: discord.Interaction, page: app_commands.Range[int, 1, 1000] = 1):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            rows, total = await asyncio.to_thread(service.store.list_gift_codes, interaction.guild_id, page)
+            view = GiftCodeListView(service, interaction.guild_id, interaction.user.id, page, rows, total)
+            await interaction.edit_original_response(
+                content=gift_code_list_text(rows, total, page), view=view,
+                allowed_mentions=discord.AllowedMentions.none())
+        except (sqlite3.Error, OSError):
+            log.exception('Gift code listing failed in guild %s', interaction.guild_id)
+            await interaction.edit_original_response(content='ギフトコード一覧を取得できませんでした。管理者にお知らせください。')
+
+    @user_jewel.command(name='code', description='8桁のギフトコードでジュエルを受け取ります')
+    @app_commands.describe(code='8桁の数字ギフトコード')
+    async def redeem_giftcode(interaction: discord.Interaction, code: str):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        if interaction.user.bot:
+            await interaction.edit_original_response(content='Botはギフトコードを受け取れません。')
+            return
+        try:
+            result = await asyncio.to_thread(service.store.redeem_gift_code, interaction.guild_id,
+                                             interaction.user.id, code)
+            await interaction.edit_original_response(
+                content=f"💎 {result['reward']:,}ジュエルを受け取りました！\n残高：💎 {result['balance']:,} ジュエル")
+        except CasinoError as error:
+            await interaction.edit_original_response(content=str(error), allowed_mentions=discord.AllowedMentions.none())
+        except (sqlite3.Error, OSError):
+            log.exception('Gift code redemption failed in guild %s', interaction.guild_id)
+            await interaction.edit_original_response(content='受取結果を確認できませんでした。もう一度お試しください。重複して付与されることはありません。')
+
+    @bot.tree.command(name='gift', description='相手に💎ジュエルを送ります')
     @app_commands.guild_only()
     @app_commands.describe(member='送り先のメンバー', amount='送るジュエル（1〜10億）')
     async def gift(interaction: discord.Interaction, member: discord.Member, amount: app_commands.Range[int, 1, 1000000000]):
@@ -407,4 +609,6 @@ def register_casino(bot):
     register_blackjack(bot, casino, service.store)
     from give import register_give
     register_give(bot, service.store, jewel)
+    bot.tree.add_command(casino)
+    bot.tree.add_command(jewel)
     return service

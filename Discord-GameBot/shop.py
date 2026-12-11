@@ -27,6 +27,7 @@ ITEMS = {item['id']: item for item in CATALOG}
 ATTACHMENT_NAME = 'shop-entitlements.json'
 PAGE_SIZE = 10
 QUANTITY_LIMITS = {'ticket': (50, '枚'), 'xp': (100, '個')}
+CASHBACK_RATES = ((80, 10), (60, 5), (40, 3), (20, 1))
 CATEGORIES = {
     'xp': ('経験値アップ', '✨', 'Discordの経験値を増やします。1～100個をまとめ買いできます。'),
     'ticket': ('スペシャルチケット', '🎟️', '1枚50ジュエル。1～50枚をまとめ買いできます。'),
@@ -44,6 +45,11 @@ def category_page(category, page=0):
 
 class ShopError(Exception):
     pass
+
+
+def cashback_rate(level):
+    """Return the cosmetic purchase cashback rate for a current level."""
+    return next((rate for minimum, rate in CASHBACK_RATES if level >= minimum), 0)
 
 
 def signed_snapshot(guild_id, active, secret, stamp=None):
@@ -92,11 +98,11 @@ class ShopStore:
             raise ShopError(f'購入数量は1～{limit}{unit}の範囲で指定してください。')
         with closing(self.casino.connect()) as db, db:
             alias = 'main'
-            if item['kind'] == 'xp' and self.casino.path.resolve() != self.levels.path.resolve():
+            if item['kind'] in ('xp', 'record', 'welcome') and self.casino.path.resolve() != self.levels.path.resolve():
                 db.execute('ATTACH DATABASE ? AS levels', (str(self.levels.path.resolve()),))
                 alias = 'levels'
                 # Rollback journals make both the payment and XP commit atomically.
-                if any(db.execute(f'PRAGMA {name}.journal_mode').fetchone()[0] not in ('delete', 'truncate', 'persist')
+                if item['kind'] == 'xp' and any(db.execute(f'PRAGMA {name}.journal_mode').fetchone()[0] not in ('delete', 'truncate', 'persist')
                        for name in ('main', 'levels')):
                     raise ShopError('XP購入には通常のSQLiteジャーナル設定が必要です。管理者にお知らせください。')
             db.execute('BEGIN IMMEDIATE')
@@ -111,7 +117,18 @@ class ShopStore:
             price = 0 if owned else item['price'] * quantity
             if wallet['balance'] < price:
                 raise ShopError(f"ジュエルが足りません。必要：💎 {price:,} / 残高：💎 {wallet['balance']:,}")
-            result = dict(item_id=item_id, price=price, balance=wallet['balance'] - price, equipped=bool(owned))
+            cashback = cashback_rate_value = cashback_level = 0
+            if item['kind'] in ('record', 'welcome') and price:
+                cfg_row = db.execute(f'SELECT * FROM {alias}.level_config WHERE guild_id=?', (guild_id,)).fetchone()
+                cfg = {**DEFAULTS, **(dict(cfg_row) if cfg_row else {})}
+                level_row = db.execute(f'SELECT xp FROM {alias}.level_users WHERE guild_id=? AND user_id=?',
+                                       (guild_id, user_id)).fetchone()
+                cashback_level = level_for(level_row['xp'] if level_row else 0, cfg['base_xp'], cfg['step_xp'])
+                cashback_rate_value = cashback_rate(cashback_level)
+                cashback = price * cashback_rate_value // 100
+            result = dict(item_id=item_id, price=price, cashback=cashback, cashback_rate=cashback_rate_value,
+                          cashback_level=cashback_level, balance=wallet['balance'] - price + cashback,
+                          equipped=bool(owned))
             result['quantity'] = quantity
             if item['kind'] == 'ticket':
                 from ticket_store import add_in
@@ -217,6 +234,8 @@ class ShopService:
             return
         item = ITEMS[item_id]
         message = f"✅ {item['name']}を{'装備' if result['equipped'] else '購入'}しました！\n支払い：💎 {result['price']:,} / 残高：💎 {result['balance']:,}"
+        if result.get('cashback'):
+            message += f'\nLv.{result["cashback_level"]} キャッシュバック（{result["cashback_rate"]}%）：💎 {result["cashback"]:,}'
         if item['kind'] == 'xp':
             message += f'\n購入数量：{result["quantity"]}個\n獲得XP：＋{result["xp"]:,} XP（ロール加算込み）'
         if item['kind'] == 'ticket':

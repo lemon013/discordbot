@@ -14,6 +14,9 @@ from party_rewards import reward_party
 
 log = logging.getLogger(__name__)
 DIRECTIONS = tuple((r, c) for r in (-1, 0, 1) for c in (-1, 0, 1) if r or c)
+# A thin space before and between labels makes the text header occupy the
+# same visual width as the emoji cells below it in Discord's proportional UI.
+COLUMN_HEADER = '⬛\u2009' + '\u2009'.join('ＡＢＣＤＥＦＧＨ')
 
 
 def new_board():
@@ -138,7 +141,7 @@ class Othello(discord.ui.View):
                 '投了・中止・時間切れは報酬なし。')
         else:
             moves = legal_moves(self.cells, self.turn) if self.phase == 'playing' else {}
-            rows = ['⬛ＡＢＣＤＥＦＧＨ']
+            rows = [COLUMN_HEADER]
             for r in range(8):
                 rows.append(f'{r + 1}️⃣' + ''.join(
                     '⚫' if cell == 1 else '⚪' if cell == 2 else '🟨' if (r, c) in moves else '🟩'
@@ -188,13 +191,18 @@ class Othello(discord.ui.View):
     def arm(self, seconds):
         self.cancel_timer()
         self.deadline = discord.utils.utcnow() + timedelta(seconds=seconds)
-        self.timer = asyncio.create_task(self.expire(self.timer_token, seconds))
+        # A lobby timer must never end a game that has already started, even
+        # if a late cancelled task gets scheduled by the event loop.
+        self.timer = asyncio.create_task(self.expire(self.timer_token, seconds, self.phase))
 
-    async def expire(self, token, seconds):
+    async def expire(self, token, seconds, intended_phase=None):
         try:
             await asyncio.sleep(seconds)
             async with self.lock:
-                if token == self.timer_token and self.phase in ('lobby', 'playing'):
+                if intended_phase is None:
+                    intended_phase = self.phase  # Compatibility for direct callers/tests.
+                if (token == self.timer_token and self.phase == intended_phase
+                        and intended_phase in ('lobby', 'playing')):
                     await self.finish('時間切れで終了しました。報酬はありません。')
         except asyncio.CancelledError:
             pass
