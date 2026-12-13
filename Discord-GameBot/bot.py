@@ -130,19 +130,19 @@ games: dict[int, Game] = {}
 intents = discord.Intents.default()
 intents.message_content = True
 STATUS_MESSAGES = (
-    ('made by ちょこもち！', discord.PartialEmoji(name='s_sparkles', id=1581678863392440492)),
-    ('メンションして聞いてね！', discord.PartialEmoji(name='s_thinking', id=1581678850000289842)),
-    ('話してレベルアップ！', discord.PartialEmoji(name='s_speech_balloon', id=1581678860683055185)),
-    ('週1以上の頻度でアプデ！', discord.PartialEmoji(name='s_loudspeaker', id=1581678858007093329)),
-    ('目指せ全知全能bot！', discord.PartialEmoji(name='s_trophy', id=1581678855561674884)),
-    ('アキネーター実装！', discord.PartialEmoji(name='s_person_wearing_turban', id=1581678853036843090)),
-    ('ジュエルを稼いで特典GET！', discord.PartialEmoji(name='s_gem', id=1581681374790950952)),
-    ('VCで音楽・読み上げを利用可！', discord.PartialEmoji(name='s_musical_score', id=1581681372291014676)),
-    ('ボドゲで目指せ優勝！', discord.PartialEmoji(name='s_first_place', id=1581681369875218534)),
-    ('/user jewel giftで贈り物を送れる！', discord.PartialEmoji(name='s_gift', id=1581681367488532763)),
+    '✨made by ちょこもち！',
+    '🤔メンションして聞いてね！',
+    '💬話してレベルアップ！',
+    '📢週1以上の頻度でアプデ！',
+    '🏆目指せ全知全能bot！',
+    '👳アキネーター実装！',
+    '💎ジュエルを稼いで特典GET！',
+    '🎼VCで音楽・読み上げを利用可！',
+    '🥇ボドゲで目指せ優勝！',
+    '🎁/user jewel giftで贈り物を送れる！',
 )
 bot = commands.Bot(command_prefix='!', intents=intents, max_messages=100,
-                   activity=discord.CustomActivity(name=STATUS_MESSAGES[0][0], emoji=STATUS_MESSAGES[0][1]))
+                   activity=discord.CustomActivity(name=STATUS_MESSAGES[0]))
 user_commands = get_group(bot, 'user', 'ユーザー向けコマンド')
 bot_commands = get_subgroup(bot, 'user', 'bot', 'Bot情報・接続確認')
 mc_commands = get_subgroup(bot, 'user', 'mc', 'Minecraft連携とプレイヤー情報')
