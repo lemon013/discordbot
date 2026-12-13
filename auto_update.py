@@ -1,7 +1,7 @@
 """Safely keep a Git checkout's Discord GameBot process current.
 
-This supervisor deliberately updates only a clean Git working tree by using
-``git pull --ff-only``.  It never resets, stashes, or overwrites local work.
+This supervisor deliberately updates only when tracked source files are clean,
+using ``git pull --ff-only``. It never resets, stashes, or overwrites local work.
 The Minecraft Bridge remains owned by main.py and is not restarted for a
 GameBot-only source update.
 """
@@ -36,7 +36,10 @@ def git_checkout_ready() -> bool:
 
 
 def working_tree_clean() -> bool:
-    result = run_git('status', '--porcelain')
+    # Runtime caches and package-manager lock files may be created locally.
+    # They are untracked and cannot be overwritten by a fast-forward pull; Git
+    # still rejects the pull safely if a future revision would collide with one.
+    result = run_git('status', '--porcelain', '--untracked-files=no')
     return result.returncode == 0 and not result.stdout.strip()
 
 

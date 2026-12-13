@@ -3,6 +3,7 @@
 !.env.example
 .venv/
 node_modules/
+PC-Bridge/bun.lock
 __pycache__/
 *.pyc
 .discord-mcbe/
