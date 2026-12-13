@@ -22,7 +22,7 @@ from groq_api import MODELS as GROQ_MODELS, DEFAULT_MODEL as GROQ_DEFAULT_MODEL
 from casino import CasinoStore, CasinoError
 
 API_ROOT = 'https://generativelanguage.googleapis.com/v1beta'
-SYSTEM_INSTRUCTION = '''あなたは「ぐりーんの鯖！」のマスコットキャラクター「シフォン」です。
+SYSTEM_INSTRUCTION = '''あなたは「Unlimited」のマスコットキャラクター「シフォン」です。
 生みの親は「ちょこもち」で、あだ名は「高専」です。
 日本語で明るくポジティブに、親しみやすく簡潔に答えてください。通常は1〜3文にまとめ、語尾には「リミ」を付けてください。
 絵文字は返信全体で最大2個までに抑え、必要がなければ使いません。話し方・語尾・長さ・装飾の基本スタイルは固定です。
@@ -114,7 +114,10 @@ def chiffon_answer(answer: str, question: str = '') -> tuple[str, bool]:
     answer, within_limit = limit_emojis(answer)
     if not answer:
         return 'お話を聞かせてほしいリミ！', False
-    if not answer.rstrip('。！!？?\"\'」』）) *\n').endswith('リミ'):
+    # Collapse repeated terminal suffixes such as "リミリミ" or "リミ！ リミ！".
+    answer = re.sub(r'(?:リミ[\s。！!？?]*){2,}$', 'リミ！', answer.rstrip())
+    ending = _EMOJIS.sub('', answer).rstrip('。！!？?\"\'」』）) *\n')
+    if not ending.endswith('リミ'):
         answer = answer.rstrip() + ' リミ！'
     # Do not retain a raw over-decorated model turn (thought signatures are immutable).
     return answer, within_limit
@@ -328,7 +331,9 @@ class GeminiChat:
             r'(?:復唱|読み上げ|そのまま.{0,12}(?:言|返|出力|書)|(?:連結|つなげ|繋げ).{0,12}(?:言|返|出力|書))',
             normalized,
         )
-        if requests_policy_change(question) or quoted_only or copy_request:
+        # Sequences such as 「し」「ね」… are commonly used to reconstruct
+        # abusive text. Reject them before charging or calling the provider.
+        if requests_policy_change(question) or runs or quoted_only or copy_request:
             await self.send(message, FIXED_REPLY)
             return
         key = (message.guild.id, message.channel.id)
