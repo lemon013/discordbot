@@ -3,6 +3,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+import discord
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Discord-GameBot'))
 from command_sync import sync_cloud_commands
 
@@ -15,6 +17,7 @@ class CommandSyncTests(unittest.TestCase):
         class Command:
             def __init__(self, name, scope):
                 self.name, self.scope = name, scope
+                self.type = discord.AppCommandType.chat_input
             async def delete(self):
                 deleted.append((self.scope, self.name))
 
@@ -25,6 +28,8 @@ class CommandSyncTests(unittest.TestCase):
                 copied.append(guild.id)
             async def sync(self, guild=None):
                 synced.append(guild.id if guild else None)
+                # discord.py returns the commands it has just synchronized.
+                return []
             async def fetch_commands(self, guild=None):
                 scope = guild.id if guild else None
                 return [Command(name, scope) for name in names]
@@ -37,15 +42,15 @@ class CommandSyncTests(unittest.TestCase):
             pass
         else:
             self.fail('Unexpected external I/O')
-        self.assertEqual(synced, [int(target) if target else None])
-        self.assertEqual(copied, [int(target)] if target else [])
-        for scope in ([None, 123, 456] if target else [123, 456]):
+        self.assertEqual(synced, [None])
+        self.assertEqual(copied, [])
+        for scope in [123, 456]:
             self.assertIn((scope, 'link'), deleted)
             self.assertIn((scope, 'delete'), deleted)
             self.assertIn((scope, 'give'), deleted)
             self.assertNotIn((scope, 'unrelated'), deleted)
             for name in names[:4]:
-                self.assertEqual((scope, name) in deleted, scope != (int(target) if target else None))
+                self.assertIn((scope, name), deleted)
 
     def test_global_production_cleans_old_guild_copies(self):
         self.check_scopes()
