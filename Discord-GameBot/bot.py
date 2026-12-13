@@ -800,7 +800,6 @@ async def on_app_command_error(interaction, error):
 
 if not TOKEN: raise RuntimeError('DISCORD_BOT_TOKEN が設定されていません。.env を確認してください。')
 if CLOUD_MODE:
-    mc_commands.remove_command('link')
     owner_mc_commands.remove_command('delete')
 
 from tensei import register_tensei
