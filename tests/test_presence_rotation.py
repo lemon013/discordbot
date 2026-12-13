@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
+import discord
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Discord-GameBot'))
 from presence_rotation import PresenceRotation
@@ -52,6 +53,14 @@ class PresenceTests(unittest.IsolatedAsyncioTestCase):
             await self.rotation.update()
         self.bot.change_presence.assert_not_awaited()
         self.assertEqual(self.rotation.last_attempt, 100)
+
+    async def test_custom_emoji_is_sent_as_an_activity_emoji(self):
+        emoji = discord.PartialEmoji(name='s_gem', id=1581681374790950952)
+        rotation = PresenceRotation(self.bot, [('ジュエルを稼ごう！', emoji)])
+        await rotation.update()
+        activity = self.bot.change_presence.await_args.kwargs['activity']
+        self.assertEqual(activity.name, 'ジュエルを稼ごう！')
+        self.assertEqual(activity.emoji.id, emoji.id)
 
     async def test_shutdown_cancellation_and_programming_errors_are_not_swallowed(self):
         self.bot.change_presence.side_effect = asyncio.CancelledError()
