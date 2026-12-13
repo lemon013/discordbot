@@ -148,6 +148,7 @@ bot_commands = get_subgroup(bot, 'user', 'bot', 'Bot情報・接続確認')
 mc_commands = get_subgroup(bot, 'user', 'mc', 'Minecraft連携とプレイヤー情報')
 game_commands = get_subgroup(bot, 'user', 'game', '対戦・ミニゲーム')
 admin_commands = get_group(bot, 'admin', 'サーバー管理者向けコマンド')
+admin_bot_commands = get_subgroup(bot, 'admin', 'bot', 'Botの管理')
 
 SHUTDOWN_USERS = frozenset({799820074990698496, 1373931059317833738})
 SHUTDOWN_NOTIFY_USER = 799820074990698496
@@ -209,7 +210,7 @@ class ShutdownConfirmation(discord.ui.View):
 
 
 if CLOUD_MODE:
-    @admin_commands.command(name='shutdown', description='確認してからGameBotを停止します')
+    @admin_bot_commands.command(name='shutdown', description='確認してからGameBotを停止します')
     async def shutdown(interaction: discord.Interaction):
         if interaction.user.id not in SHUTDOWN_USERS:
             await interaction.response.send_message('このコマンドを実行する権限がありません。', ephemeral=True)

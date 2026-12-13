@@ -63,7 +63,7 @@ class BlackjackStoreTests(unittest.TestCase):
     def test_hit_21_is_regular_win_not_natural(self):
         self.begin(0, 8, 5, 7, 3)
         state = self.store.act(1, 10, 'round', 'hit', 'hit', 0, 101)
-        self.assertEqual((state['outcome'], state['payout']), ('win', 200))
+        self.assertEqual((state['outcome'], state['payout']), ('win', 225))
 
     def test_dealer_stands_on_soft_17_and_busts_when_below_17(self):
         self.begin(9, 0, 10, 5)

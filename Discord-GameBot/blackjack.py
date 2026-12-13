@@ -176,7 +176,7 @@ class BlackjackStore:
                 if state['expires_at'] <= now:
                     state = self.settle(db, state, now)
                 elif state['revision'] != revision:
-                    raise CasinoError('このボタンは操作済みです。最新のボードを使うか /casino blackjack で再表示してください。')
+                    raise CasinoError('このボタンは操作済みです。最新のボードを使うか /user casino blackjack で再表示してください。')
                 else:
                     if action == 'hit':
                         state['player'].append(state['deck'].pop())
@@ -267,7 +267,7 @@ class BlackjackService:
             await interaction.edit_original_response(content=str(error))
         except (sqlite3.Error, OSError):
             log.exception('Blackjack start/save failed')
-            await interaction.edit_original_response(content='保存処理に失敗しました。再実行前に /jewel history を確認してください。')
+            await interaction.edit_original_response(content='保存処理に失敗しました。再実行前に /user jewel history を確認してください。')
 
     async def act(self, interaction, previous, action):
         await interaction.response.defer()
@@ -285,7 +285,7 @@ class BlackjackService:
             await interaction.followup.send(str(error), ephemeral=True)
         except (sqlite3.Error, OSError):
             log.exception('Blackjack action/save failed')
-            await interaction.followup.send('処理結果を確認するため /casino blackjack で再表示してください。', ephemeral=True)
+            await interaction.followup.send('処理結果を確認するため /user casino blackjack で再表示してください。', ephemeral=True)
 
     @tasks.loop(seconds=15)
     async def expire_tick(self):
