@@ -112,7 +112,7 @@ class Providers:
             return await self.quest.synthesize(text, voice)
         catalog = await self.voices(provider)
         if voice not in catalog:
-            raise SoundError('保存した声が見つかりません。/vc read change で選び直してください。')
+            raise SoundError('保存した声が見つかりません。/user vc change で選び直してください。')
         if provider == 'voicevox':
             query = json.loads(await self.request('POST', self.base + '/audio_query',
                                                   params={'text': text, 'speaker': voice}))
@@ -297,7 +297,7 @@ class Reading:
                 if time.monotonic() - last > 60:
                     self.cooldowns[guild.id] = time.monotonic()
                     try:
-                        await message.channel.send('読み上げ音声を生成できませんでした。/vc read change の音声設定と音声サービスの設定を確認してください。', allowed_mentions=discord.AllowedMentions.none())
+                        await message.channel.send('読み上げ音声を生成できませんでした。/user vc change の音声設定と音声サービスの設定を確認してください。', allowed_mentions=discord.AllowedMentions.none())
                     except discord.DiscordException:
                         pass
 

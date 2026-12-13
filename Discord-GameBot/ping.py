@@ -1,4 +1,4 @@
-"""Report gateway and interaction response latency with /user ping."""
+"""Report gateway and interaction response latency with /user bot ping."""
 import logging
 import math
 from time import perf_counter
@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 def register_ping(bot):
-    @get_group(bot, 'user', 'ユーザー向けコマンド').command(name='ping', description='BotとDiscordの接続・メッセージ送信の遅延を確認します')
+    @get_subgroup(bot, 'user', 'bot', 'Bot情報・接続確認').command(name='ping', description='BotとDiscordの接続・メッセージ送信の遅延を確認します')
     @app_commands.guild_only()
     async def ping(interaction: discord.Interaction):
         latency = bot.latency

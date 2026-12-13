@@ -430,12 +430,12 @@ class Casino:
                     for row in rows) or 'まだ履歴がありません。')
             else:
                 text = ('**🎰 カジノ / 💎ジュエル**\n初期残高：0ジュエル。デイリー：500ジュエル（日本時間0時更新）。\n'
-                        '`/jewel balance` 残高 / `/jewel daily` デイリー / `/jewel history` 履歴\n'
-                        '`/jewel leaderboard` ランキング / `/jewel edit` 管理者編集 / `/gift` ジュエルを送る\n'
-                        '`/casino slot`：3つ揃い 💎50倍 / ⭐20倍 / 🔔15倍 / 🍒10倍 / 🍇8倍 / 🍋5倍。2つ揃いは1倍。\n'
-                        '`/casino coinflip`：表・裏を当てると1.9倍。\n'
-                        '`/casino dice`：1〜6を当てると5.5倍。\n'
-                        '`/casino blackjack`：ヒット・スタンドで21を目指す。通常勝利2倍、最初の21は2.5倍、引き分けは返却。\n'
+                        '`/user jewel balance` 残高 / `/user jewel daily` デイリー / `/user jewel history` 履歴\n'
+                        '`/user jewel leaderboard` ランキング / `/admin jewel edit` 管理者編集 / `/user jewel gift` ジュエルを送る\n'
+                        '`/user casino slot`：3つ揃い 💎50倍 / ⭐20倍 / 🔔15倍 / 🍒10倍 / 🍇8倍 / 🍋5倍。2つ揃いは1倍。\n'
+                        '`/user casino coinflip`：表・裏を当てると1.9倍。\n'
+                        '`/user casino dice`：1〜6を当てると5.5倍。\n'
+                        '`/user casino blackjack`：ヒット・スタンドで21を目指す。通常勝利2倍、最初の21は2.5倍、引き分けは返却。\n'
                         '賭け金：10〜10,000。倍率は賭け金を含む払い戻しで、小数点以下切り捨て。外れは0。\n'
                         'ジュエルはこのサーバー内のゲーム用通貨です。')
             await interaction.edit_original_response(content=text, allowed_mentions=discord.AllowedMentions.none())
@@ -497,10 +497,10 @@ class GiftCodeListView(discord.ui.View):
 
 def register_casino(bot):
     service = Casino(bot)
-    casino = app_commands.Group(name='casino', description='💎ジュエルで遊ぶカジノ', guild_only=True)
-    jewel = app_commands.Group(name='jewel', description='💎ジュエルの残高・報酬', guild_only=True)
+    casino = get_subgroup(bot, 'user', 'casino', '💎ジュエルで遊ぶカジノ')
+    jewel = get_subgroup(bot, 'user', 'jewel', 'ジュエルの受取・確認')
     admin_jewel = get_subgroup(bot, 'admin', 'jewel', 'ジュエルの管理')
-    user_jewel = get_subgroup(bot, 'user', 'jewel', 'ジュエルの受取・確認')
+    user_jewel = jewel
 
     @casino.command(name='help', description='カジノの遊び方・配当を表示します')
     async def help_command(interaction: discord.Interaction):
@@ -608,6 +608,4 @@ def register_casino(bot):
     register_blackjack(bot, casino, service.store)
     from give import register_give
     register_give(bot, service.store, admin_jewel)
-    bot.tree.add_command(casino)
-    bot.tree.add_command(jewel)
     return service

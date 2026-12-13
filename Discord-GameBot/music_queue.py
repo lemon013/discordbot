@@ -3,7 +3,6 @@ import asyncio
 from collections import deque
 from dataclasses import dataclass, field
 import logging
-import shutil
 import time
 import tempfile
 from pathlib import Path
@@ -14,7 +13,7 @@ import discord
 from discord import app_commands
 from command_groups import get_group, get_subgroup
 
-from sound import EXTENSIONS, MAX_BYTES, SoundError
+from sound import SoundError
 from youtube_play import YouTubeAudio, normalize_url, normalize_playlist, load_playlist, search_youtube, normalize_search, MAX_QUEUE
 
 log = logging.getLogger(__name__)
@@ -25,30 +24,6 @@ def safe_title(value):
     return discord.utils.escape_markdown(text) or 'YouTube動画'
 
 
-class QueuedAttachment:
-    """Keep a local copy for repeats after the Discord download URL expires."""
-
-    def __init__(self, attachment):
-        self.attachment = attachment
-        self.filename = attachment.filename
-        self.size = attachment.size
-        self.ticket_award = getattr(attachment, 'ticket_award', None)
-        self.cache = None
-
-    async def save(self, destination):
-        if self.cache is None:
-            cache = tempfile.TemporaryDirectory(prefix='discord-music-file-')
-            try:
-                await self.attachment.save(Path(cache.name) / 'audio')
-            except BaseException:
-                cache.cleanup()
-                raise
-            self.cache = cache
-            self.attachment = None
-        # Copy before returning so the voice source owns an independent file.
-        shutil.copyfile(Path(self.cache.name) / 'audio', destination)
-
-
 @dataclass
 class Track:
     url: str
@@ -56,11 +31,7 @@ class Track:
     requester_id: int = 0
     ticket_event: str = field(default_factory=lambda: 'ticket:play:' + uuid.uuid4().hex)
 
-    attachment: QueuedAttachment | None = None
-
     def label(self):
-        if self.attachment is not None:
-            return '📎 ' + safe_title(self.title)
         return f'[{safe_title(self.title or self.url.rsplit("=", 1)[-1])}]({self.url})'
 
 
@@ -178,7 +149,7 @@ class Music:
         previous = self.sessions.get(interaction.guild.id)
         if previous and previous.channel.id != channel.id:
             if self.has_work(interaction.guild.id):
-                raise SoundError('別のVCのキューが進行中です。先にそのVCで /vc leave を実行してください。')
+                raise SoundError('別のVCのキューが進行中です。先にそのVCで /user vc leave を実行してください。')
             self.clear(interaction.guild.id)
             previous = None
         if previous is None:
@@ -205,7 +176,7 @@ class Music:
         if len(session.queue) > 8:
             lines.append(f'ほか {len(session.queue) - 8}曲')
         # Keep the field below Discord's 1024 UTF-16-unit limit, including emoji.
-        upcoming = '\n'.join(lines) or 'キューは空です。`/vc play` で追加できます。'
+        upcoming = '\n'.join(lines) or 'キューは空です。`/user vc musicadd` で追加できます。'
         while len(upcoming.encode('utf-16-le')) // 2 > 1000:
             lines.pop()
             upcoming = '\n'.join(lines) + '\n…'
@@ -303,7 +274,7 @@ class Music:
                     session.current = session.queue.popleft()
                     session.error = ''
                     self.refresh(session)
-                    audio = session.current.attachment or YouTubeAudio(session.current.url, self.slots)
+                    audio = YouTubeAudio(session.current.url, self.slots)
                     if session.current.requester_id:
                         audio.ticket_award = (session.current.requester_id, session.current.ticket_event, 3)
                     try:
@@ -316,8 +287,7 @@ class Music:
                         session.current, session.source = None, None
                         self.refresh(session)
                         continue
-                    if session.current.attachment is None:
-                        session.current.title = audio.filename.removesuffix('.webm')
+                    session.current.title = audio.filename.removesuffix('.webm')
                     session.source = self.sound.playing.get(session.guild.id)
                     self.prepare_next(session)
                     self.refresh(session)
@@ -389,24 +359,6 @@ class Music:
         else:
             release()
         return had_work
-
-    def enqueue_attachment(self, interaction, attachment):
-        if Path(attachment.filename).suffix.lower() not in EXTENSIONS:
-            raise SoundError('MP3・WAV・OGG・OPUS・M4A・AAC・FLAC・WEBM・MP4のファイルを添付してください。')
-        if not 0 < attachment.size <= MAX_BYTES:
-            raise SoundError('音声ファイルは25MB以内で添付してください。')
-        session = self.session_for(interaction)
-        permissions = session.channel.permissions_for(interaction.guild.me)
-        if not (permissions.view_channel and permissions.connect and permissions.speak):
-            raise SoundError('BotにこのVCの「チャンネルを見る」「接続」「発言」権限が必要です。')
-        if len(session.queue) >= MAX_QUEUE:
-            raise SoundError(f'キューは最大{MAX_QUEUE}曲です。曲が減ってから追加してください。')
-        session.queue.append(Track('', attachment.filename, attachment=QueuedAttachment(attachment)))
-        self.sound.cancel_idle(session.guild.id)
-        self.kick(session)
-        self.prepare_next(session)
-        self.refresh(session)
-        return '✅ 添付ファイルを音楽キューに追加しました。 /vc music で確認できます。'
 
     async def enqueue(self, interaction, url):
         ack_started = time.monotonic()
@@ -501,7 +453,7 @@ class Music:
             self.sound.target(interaction)
             session = self.sessions.get(interaction.guild.id)
             if session is None or session.channel.id != interaction.channel.id:
-                raise SoundError('このVCのキューはありません。`/vc youtube` で曲を追加してください。')
+                raise SoundError('このVCのキューはありません。`/user vc musicadd` で曲を追加してください。')
             if session.control_lock.locked():
                 raise SoundError('切り替え中です。少しお待ちください。')
             async with session.control_lock:
@@ -557,7 +509,7 @@ class Music:
                             self.kick(session)
                             answer = '▶️ キューの先頭から再生します。'
                         else:
-                            raise SoundError('キューは空です。`/vc youtube` で追加してください。')
+                            raise SoundError('キューは空です。`/user vc musicadd` で追加してください。')
                 self.idle(session)
                 self.refresh(session)
         except SoundError as exc:
@@ -572,7 +524,7 @@ def register_music(bot, sound):
     service = Music(bot, sound)
     bot.add_view(MusicView(service))
 
-    @get_subgroup(bot, 'user', 'vc', '音声再生・VC機能').command(name='youtube', description='YouTube動画・プレイリストを音楽キューに追加します')
+    @get_subgroup(bot, 'user', 'vc', '音声再生・VC機能').command(name='musicadd', description='YouTube動画・プレイリストを音楽キューに追加します')
     @app_commands.guild_only()
     @app_commands.describe(url='YouTube動画または公開プレイリストのURL')
     async def play(interaction: discord.Interaction, url: str):
@@ -584,7 +536,7 @@ def register_music(bot, sound):
     async def search(interaction: discord.Interaction, query: str):
         await service.search(interaction, query)
 
-    @get_subgroup(bot, 'user', 'vc', '音声再生・VC機能').command(name='music', description='このVCの音楽ダッシュボードを表示します')
+    @get_subgroup(bot, 'user', 'vc', '音声再生・VC機能').command(name='dashboard', description='このVCの音楽ダッシュボードを表示します')
     @app_commands.guild_only()
     async def music(interaction: discord.Interaction):
         try:

@@ -72,7 +72,7 @@ class Game(discord.ui.View):
             f'範囲：{self.low}〜{self.high}／誤差：±{self.tolerance}／許容不正解：{self.misses}人\n'
             f'参加者：{len(self.players)}人（2〜20人）\n'+ '\n'.join(f'<@{uid}>' for uid in self.players)+
             '\n自分の数字は非公開。他の人の数字をDMで配ります。ヒントを出し合って自分の数字を予想！\n'
-            '募集主が /game guess number を再実行すると回答受付へ進みます。\n成功：全員100ジュエル＋10XP／失敗：全員50ジュエル＋5XP'))
+            '募集主が /user game guessnumber を再実行すると回答受付へ進みます。\n成功：全員100ジュエル＋10XP／失敗：全員50ジュエル＋5XP'))
     @discord.ui.button(label='参加／退出',style=discord.ButtonStyle.success)
     async def join(self,interaction,button):
         if self.phase!='recruit' or interaction.user.bot:
@@ -109,7 +109,7 @@ class Game(discord.ui.View):
         self.numbers=numbers
         self.phase='discussion'
         await self.board.edit(view=None)
-        await self.channel.send('🔢 DM配布完了！ヒントを出し合ってください。募集主が `/game guess number` を再実行すると予想入力に進みます。')
+        await self.channel.send('🔢 DM配布完了！ヒントを出し合ってください。募集主が `/user game guessnumber` を再実行すると予想入力に進みます。')
         await interaction.edit_original_response(content='開始しました。')
     @discord.ui.button(label='予想を入力',style=discord.ButtonStyle.primary)
     async def answer(self,interaction,button):
@@ -130,7 +130,7 @@ class Game(discord.ui.View):
 def register_guess(bot):
     games={}
     group=get_subgroup(bot, 'user', 'game', '対戦・ミニゲーム')
-    @group.command(name='number',description='数字当てを募集／回答受付へ進めます')
+    @group.command(name='guessnumber',description='数字当てを募集／回答受付へ進めます')
     async def number(interaction:discord.Interaction):
         game=games.get(interaction.guild_id)
         if game is None:

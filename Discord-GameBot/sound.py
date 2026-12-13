@@ -50,7 +50,7 @@ async def wait_for_voice_encryption(voice):
         if not voice.is_connected():
             raise SoundError('暗号化の準備中にVC接続が切れました。')
         if asyncio.get_running_loop().time() >= deadline:
-            raise SoundError('VCには接続しましたが、音声の暗号化（DAVE）の準備が完了しませんでした。/vc status の診断結果を確認してください。')
+            raise SoundError('VCには接続しましたが、音声の暗号化（DAVE）の準備が完了しませんでした。/user vc status の診断結果を確認してください。')
         await asyncio.sleep(0.1)
 
 
@@ -290,9 +290,9 @@ class Sound:
         guild = interaction.guild
         voice = guild.voice_client
         if voice and voice.is_connected() and voice.channel.id != channel.id:
-            raise SoundError('Botは別のVCで使用中です。先にそのVCで /vc leave を実行してください。')
+            raise SoundError('Botは別のVCで使用中です。先にそのVCで /user vc leave を実行してください。')
         if guild.id in self.playing or (voice and (voice.is_playing() or voice.is_paused())):
-            raise SoundError('再生中です。終了を待つか /vc stop で停止してから再生してください。')
+            raise SoundError('再生中です。終了を待つか、音楽ダッシュボードから停止してから再生してください。')
         if guild.id in self.connecting:
             raise SoundError('前回のVC接続を終了処理中です。終了を待ってから再試行してください。')
         executable = await asyncio.to_thread(ffmpeg_executable)
@@ -394,8 +394,7 @@ class Sound:
                 from ticket_store import RewardAudio
                 attachment = RewardAudio(attachment, interaction.user.id, 'ticket:sound:' + str(interaction.id), 1)
             if action == 'play' and self.music is not None:
-                await self.status(interaction, self.music.enqueue_attachment(interaction, attachment))
-                return
+                raise SoundError('音楽ファイルの再生は廃止しました。`/user vc musicadd` でYouTubeのURLを追加してください。')
             lock = self.lock(interaction.guild.id)
             if lock.locked():
                 raise SoundError('音声の準備・操作中です。表示が更新されるまでお待ちください。')
@@ -442,23 +441,6 @@ class Sound:
 def register_sound(bot):
     service = Sound(bot)
     group = get_subgroup(bot, 'user', 'vc', '音声再生・VC機能')
-
-    @group.command(name='play', description='このVCに参加して、添付した音声ファイルを再生します')
-    @app_commands.describe(file='再生する音声ファイル・MP4動画（音声のみ／25MB以内）')
-    async def play(interaction: discord.Interaction, file: discord.Attachment):
-        await service.invoke(interaction, 'play', file)
-
-    @group.command(name='soundstop', description='添付音声・テスト音の再生を停止します')
-    async def stop(interaction: discord.Interaction):
-        await service.invoke(interaction, 'stop')
-
-    @group.command(name='soundleave', description='音声再生を停止してBotをVCから退出させます')
-    async def leave(interaction: discord.Interaction):
-        await service.invoke(interaction, 'leave')
-
-    @group.command(name='test', description='このVCで3秒間のテスト音を再生します')
-    async def test(interaction: discord.Interaction):
-        await service.invoke(interaction, 'test')
 
     @group.command(name='status', description='音声の読込フレーム数と暗号化の状態を確認します')
     async def status(interaction: discord.Interaction):

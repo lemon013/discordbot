@@ -220,7 +220,7 @@ class ShopService:
             equipped = item['id'] in profile['active'].values()
             suffix = '【装備中】' if equipped else '【購入済み・装備無料】' if owned else ''
             embed.add_field(name=f"{item['name']} — 💎 {item['price']:,} {suffix}", value=item['description'], inline=False)
-        embed.set_footer(text='音・歓迎文は各1つ装備。Minecraft反映にはPCブリッジとPC Botでの/mc linkが必要です。')
+        embed.set_footer(text='音・歓迎文は各1つ装備。Minecraft反映にはPCブリッジとPC Botでの/user mc linkが必要です。')
         return embed
 
     async def purchase(self, interaction, item_id, *, page=0, quantity=1):
@@ -271,7 +271,7 @@ class OwnedView(discord.ui.View):
 
     async def on_error(self, interaction, error, item):
         log.error('Shop interaction failed: %s', type(error).__name__)
-        text = 'ショップの処理に失敗しました。再購入前に /user jewel history と /user rank を確認してください。'
+        text = 'ショップの処理に失敗しました。再購入前に /user jewel history と /user level rank を確認してください。'
         if interaction.response.is_done():
             await interaction.followup.send(text, ephemeral=True)
         else:

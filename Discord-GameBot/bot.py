@@ -137,17 +137,18 @@ STATUS_MESSAGES = (
     '🏆目指せ全知全能bot！',
     '👳アキネーター実装！',
     '💎ジュエルを稼いで特典GET！',
-    '🎼音声/動画ファイルを再生可！',
+    '🎼VCで音楽・読み上げを利用可！',
     '🥇ボドゲで目指せ優勝！',
     '🎁/user jewel giftで贈り物を送れる！',
 )
 bot = commands.Bot(command_prefix='!', intents=intents, max_messages=100,
                    activity=discord.CustomActivity(name=STATUS_MESSAGES[0]))
 user_commands = get_group(bot, 'user', 'ユーザー向けコマンド')
+bot_commands = get_subgroup(bot, 'user', 'bot', 'Bot情報・接続確認')
 mc_commands = get_subgroup(bot, 'user', 'mc', 'Minecraft連携とプレイヤー情報')
 game_commands = get_subgroup(bot, 'user', 'game', '対戦・ミニゲーム')
-owner_mc_commands = get_subgroup(bot, 'owner', 'mc', 'Minecraft連携の管理')
 admin_commands = get_group(bot, 'admin', 'サーバー管理者向けコマンド')
+admin_bot_commands = get_subgroup(bot, 'admin', 'bot', 'Botの管理')
 
 SHUTDOWN_USERS = frozenset({799820074990698496, 1373931059317833738})
 SHUTDOWN_NOTIFY_USER = 799820074990698496
@@ -209,7 +210,7 @@ class ShutdownConfirmation(discord.ui.View):
 
 
 if CLOUD_MODE:
-    @admin_commands.command(name='shutdown', description='確認してからGameBotを停止します')
+    @admin_bot_commands.command(name='shutdown', description='確認してからGameBotを停止します')
     async def shutdown(interaction: discord.Interaction):
         if interaction.user.id not in SHUTDOWN_USERS:
             await interaction.response.send_message('このコマンドを実行する権限がありません。', ephemeral=True)
@@ -479,7 +480,7 @@ async def start_game(interaction, game):
     if game.wager:
         game.wager_timer = asyncio.create_task(expire_wordwolf_wager(game))
     wolf_info = 'ウルフなし試合です。' if wolf_count == 0 else f'ウルフは{wolf_count}人です。'
-    await interaction.channel.send(f'✅ **wordwolfex開始！**\nジャンル：**{game.genre}**\n{wolf_info}\n各参加者に個別DMを送信しました。議論終了後、募集主が `/game wordwolfex` を再実行してください。')
+    await interaction.channel.send(f'✅ **wordwolfex開始！**\nジャンル：**{game.genre}**\n{wolf_info}\n各参加者に個別DMを送信しました。議論終了後、募集主が `/user game wordwolfex` を再実行してください。')
     await interaction.followup.send('ゲームを開始しました。参加者全員にDMを送信しました。', ephemeral=True)
 
 async def expire_wordwolf_wager(game):
@@ -676,7 +677,7 @@ def running_version_message() -> str:
 RUNNING_VERSION_MESSAGE = running_version_message()
 
 
-@user_commands.command(name='version', description='稼働中のBotの更新日時と起動日時を表示します')
+@bot_commands.command(name='version', description='稼働中のBotの更新日時と起動日時を表示します')
 async def version(interaction: discord.Interaction):
     await interaction.response.send_message(RUNNING_VERSION_MESSAGE, ephemeral=True)
 
@@ -712,7 +713,7 @@ async def bridge_player_status(
         from cloud_status import respond
         await respond(interaction, game, name)
         return
-    log.debug('Bridge handles /mc rank')
+    log.debug('Bridge handles /user mc rank')
 
 
 @mc_commands.command(name='vs', description='選んだワールドの2人のステータスを比較します')
@@ -727,11 +728,11 @@ async def bridge_vs(interaction: discord.Interaction, name: str, opponent: str, 
         from cloud_status import respond
         await respond(interaction, world, name, opponent)
         return
-    log.debug('Bridge handles /mc vs')
+    log.debug('Bridge handles /user mc vs')
 
 
 
-@owner_mc_commands.command(name='delete', description='連携済みアカウントを削除します（指定管理者専用）')
+@mc_commands.command(name='delete', description='連携済みアカウントを削除します（管理者専用）')
 @app_commands.default_permissions(manage_guild=True)
 @app_commands.checks.has_permissions(manage_guild=True)
 @app_commands.describe(userid='削除するDiscordユーザーID（数字のみ）')
@@ -799,9 +800,6 @@ async def on_app_command_error(interaction, error):
     except discord.HTTPException: pass
 
 if not TOKEN: raise RuntimeError('DISCORD_BOT_TOKEN が設定されていません。.env を確認してください。')
-if CLOUD_MODE:
-    owner_mc_commands.remove_command('delete')
-
 from tensei import register_tensei
 register_tensei(bot)
 from kakigoori import register_kakigoori

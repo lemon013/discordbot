@@ -180,7 +180,7 @@ class RankBonusView(discord.ui.View):
     async def interaction_check(self, interaction):
         if interaction.user.id == self.owner:
             return True
-        await interaction.response.send_message('自分で /user rank を実行して操作してください。', ephemeral=True)
+        await interaction.response.send_message('自分で /user level rank を実行して操作してください。', ephemeral=True)
         return False
 
     @discord.ui.button(label='前のロール', style=discord.ButtonStyle.secondary)

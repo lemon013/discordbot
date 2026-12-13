@@ -232,16 +232,15 @@ class SoundTests(unittest.IsolatedAsyncioTestCase):
         await self.service.invoke(self.call, 'play', self.file)
         self.assertIn('再生しています', self.call.edit_original_response.call_args.kwargs['content'])
 
-    async def test_registration_uses_attachment_and_guild_only_group(self):
+    async def test_registration_exposes_only_status_in_user_vc_group(self):
         bot = commands.Bot(command_prefix='!', intents=discord.Intents.default())
         self.addAsyncCleanup(bot.close)
         service = register_sound(bot)
         group = bot.tree.get_command('user').get_command('vc')
-        self.assertEqual({c.name for c in group.commands}, {'play','soundstop','soundleave','test','status'})
-        self.assertEqual(group.get_command('play').parameters[0].type, discord.AppCommandOptionType.attachment)
+        self.assertEqual({c.name for c in group.commands}, {'status'})
         service.invoke = AsyncMock()
-        await group.get_command('play').callback(self.call, self.file)
-        service.invoke.assert_awaited_once_with(self.call, 'play', self.file)
+        await group.get_command('status').callback(self.call)
+        service.invoke.assert_awaited_once_with(self.call, 'status')
 
     async def test_real_wav_is_converted_to_opus_and_temp_file_is_removed(self):
         try:
