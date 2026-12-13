@@ -13,9 +13,10 @@ def result(code=0, output=''):
 
 
 class AutoUpdateTests(unittest.TestCase):
-    def test_clean_worktree_only_accepts_empty_porcelain_status(self):
-        with patch('auto_update.run_git', return_value=result(0, '')):
+    def test_clean_worktree_checks_tracked_files_only(self):
+        with patch('auto_update.run_git', return_value=result(0, '')) as run_git:
             self.assertTrue(auto_update.working_tree_clean())
+        run_git.assert_called_once_with('status', '--porcelain', '--untracked-files=no')
         with patch('auto_update.run_git', return_value=result(0, ' M bot.py\n')):
             self.assertFalse(auto_update.working_tree_clean())
 
