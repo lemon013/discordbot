@@ -236,7 +236,7 @@ class KakigooriView(discord.ui.View):
 
 
 def register_kakigoori(bot):
-    @get_group(bot, 'game', '対戦・ミニゲーム').command(name='kakigoori', description='シロップ盛り放題！自分だけのかき氷を作って美味しそう度を採点')
+    @get_subgroup(bot, 'user', 'game', '対戦・ミニゲーム').command(name='kakigoori', description='シロップ盛り放題！自分だけのかき氷を作って美味しそう度を採点')
     async def kakigoori(interaction: discord.Interaction):
         await interaction.response.defer(thinking=True)
         view = KakigooriView(interaction.user.id, interaction.user.display_name, bot)

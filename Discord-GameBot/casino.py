@@ -538,7 +538,7 @@ def register_casino(bot):
     async def leaderboard(interaction: discord.Interaction):
         await service.execute(interaction, 'leaderboard')
 
-    @jewel.command(name='edit', description='ジュエルを加算・減算・指定します（サーバー管理者）')
+    @admin_jewel.command(name='edit', description='ジュエルを加算・減算・指定します（サーバー管理者）')
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.choices(mode=[app_commands.Choice(name='加算', value='add'), app_commands.Choice(name='減算', value='subtract'), app_commands.Choice(name='指定', value='set')])
     async def edit(interaction: discord.Interaction, mode: str, amount: app_commands.Range[int, 0, 1000000000], member: discord.Member | None = None):
@@ -599,8 +599,7 @@ def register_casino(bot):
             log.exception('Gift code redemption failed in guild %s', interaction.guild_id)
             await interaction.edit_original_response(content='受取結果を確認できませんでした。もう一度お試しください。重複して付与されることはありません。')
 
-    @bot.tree.command(name='gift', description='相手に💎ジュエルを送ります')
-    @app_commands.guild_only()
+    @user_jewel.command(name='gift', description='相手に💎ジュエルを送ります')
     @app_commands.describe(member='送り先のメンバー', amount='送るジュエル（1〜10億）')
     async def gift(interaction: discord.Interaction, member: discord.Member, amount: app_commands.Range[int, 1, 1000000000]):
         await service.execute(interaction, 'gift', member=member, amount=amount)
@@ -608,7 +607,7 @@ def register_casino(bot):
     from blackjack import register_blackjack
     register_blackjack(bot, casino, service.store)
     from give import register_give
-    register_give(bot, service.store, jewel)
+    register_give(bot, service.store, admin_jewel)
     bot.tree.add_command(casino)
     bot.tree.add_command(jewel)
     return service

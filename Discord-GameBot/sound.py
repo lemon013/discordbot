@@ -441,18 +441,18 @@ class Sound:
 
 def register_sound(bot):
     service = Sound(bot)
-    group = get_group(bot, 'vc', '音声再生・VC機能')
+    group = get_subgroup(bot, 'user', 'vc', '音声再生・VC機能')
 
     @group.command(name='play', description='このVCに参加して、添付した音声ファイルを再生します')
     @app_commands.describe(file='再生する音声ファイル・MP4動画（音声のみ／25MB以内）')
     async def play(interaction: discord.Interaction, file: discord.Attachment):
         await service.invoke(interaction, 'play', file)
 
-    @group.command(name='stop', description='このVCでの音声再生を停止します')
+    @group.command(name='soundstop', description='添付音声・テスト音の再生を停止します')
     async def stop(interaction: discord.Interaction):
         await service.invoke(interaction, 'stop')
 
-    @group.command(name='leave', description='BotをこのVCから退出させます')
+    @group.command(name='soundleave', description='音声再生を停止してBotをVCから退出させます')
     async def leave(interaction: discord.Interaction):
         await service.invoke(interaction, 'leave')
 

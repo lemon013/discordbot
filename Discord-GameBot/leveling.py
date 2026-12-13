@@ -466,6 +466,7 @@ def register_leveling(bot):
     service = Leveling(bot)
 
     user_group = get_group(bot, 'user', 'ユーザー情報とランキング')
+    user_level = get_subgroup(bot, 'user', 'level', 'レベル情報')
     admin_level = get_subgroup(bot, 'admin', 'level', 'レベル設定・編集')
     admin_xp = get_subgroup(bot, 'admin', 'xp', 'XP編集')
 
@@ -475,7 +476,7 @@ def register_leveling(bot):
     async def rank(interaction: discord.Interaction, member: discord.Member | None = None):
         await service.rank(interaction, member)
 
-    @user_group.command(name='leaderboard', description='サーバーのレベルランキングを表示します')
+    @user_level.command(name='leaderboard', description='サーバーのレベルランキングを表示します')
     @app_commands.guild_only()
     async def leaderboard(interaction: discord.Interaction, page: app_commands.Range[int, 1, 1000] = 1):
         await service.leaderboard(interaction, page)

@@ -311,7 +311,7 @@ class Reading:
 
 def register_voice(bot, sound):
     service = Reading(bot, sound)
-    group = get_subgroup(bot, 'vc', 'read', 'VCチャットの読み上げ')
+    group = get_subgroup(bot, 'user', 'vc', '音声再生・VC機能')
     admin_vc = get_subgroup(bot, 'admin', 'vc', 'VC機能の管理設定')
 
     async def run(interaction, operation):
@@ -333,7 +333,7 @@ def register_voice(bot, sound):
             service.channel(interaction)
             await service.halt(interaction.guild.id)
             service.hub.arm_idle(interaction.guild)
-            return '読み上げと待機文を停止しました。/vc read join で再開できます。'
+            return '読み上げと待機文を停止しました。/user vc join で再開できます。'
         await run(interaction, op)
 
     @group.command(name='leave', description='読み上げ・音楽を停止してVCから退出します')
@@ -402,12 +402,12 @@ def register_voice(bot, sound):
     @group.command(name='characters', description='選べる読み上げキャラクターを一覧表示します')
     async def character_list(interaction: discord.Interaction):
         text = '\n'.join(f'{entry["name"]}（{len(entry["styles"])}スタイル）' for entry in CHARACTERS.values())
-        await interaction.response.send_message(short_display(f'キャラクター候補：{len(CHARACTERS)}人\n{text}\n\n/vc read change のcharacter欄に名前を入力して選べます。APIの提供状況により使えない候補があります。'), ephemeral=True,
+        await interaction.response.send_message(short_display(f'キャラクター候補：{len(CHARACTERS)}人\n{text}\n\n/user vc change のcharacter欄に名前を入力して選べます。APIの提供状況により使えない候補があります。'), ephemeral=True,
                                                 allowed_mentions=discord.AllowedMentions.none())
 
     @group.command(name='credits', description='音声クレジットと各キャラクターの利用規約を表示します')
     async def credit_list(interaction: discord.Interaction):
-        await interaction.response.send_message('音声クレジット・各キャラクターの利用規約は、添付の一覧をご確認ください。\nBotのプロフィールには「読み上げ：VOICEVOX／クレジット・利用規約は /vc read credits を参照」と掲載できます。',
+        await interaction.response.send_message('音声クレジット・各キャラクターの利用規約は、添付の一覧をご確認ください。\nBotのプロフィールには「読み上げ：VOICEVOX／クレジット・利用規約は /user vc credits を参照」と掲載できます。',
             file=discord.File(io.BytesIO(credits_text().encode('utf-8')), filename='voice-credits.txt'),
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
