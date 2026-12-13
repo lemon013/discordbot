@@ -642,7 +642,10 @@ async def on_ready():
         from snapshot_sync import sync_loop
         bot._minecraft_sync_task = asyncio.create_task(sync_loop(bot))
     try:
-        if CLOUD_MODE:
+        # A normal PC deployment also needs to remove old guild-scoped command
+        # copies after commands are renamed or regrouped.  Without this, Discord
+        # can continue showing stale commands even after the Bot itself updates.
+        if CLOUD_MODE or not TEST_GUILD_ID:
             from command_sync import sync_cloud_commands
             await sync_cloud_commands(bot, TEST_GUILD_ID)
         elif TEST_GUILD_ID:
