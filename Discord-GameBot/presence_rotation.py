@@ -32,9 +32,11 @@ class PresenceRotation:
         if not self.connected():
             return
         self.last_attempt = time.monotonic()
+        current = self.messages[self.index % len(self.messages)]
+        name, emoji = current if isinstance(current, tuple) else (current, None)
         try:
             await asyncio.wait_for(self.bot.change_presence(
-                activity=discord.CustomActivity(name=self.messages[self.index % len(self.messages)])), timeout=10)
+                activity=discord.CustomActivity(name=name, emoji=emoji)), timeout=10)
         except (aiohttp.ClientError, discord.ConnectionClosed, OSError, asyncio.TimeoutError) as exc:
             if not self.waiting:
                 log.warning('Status update deferred during gateway connection trouble (error_type=%s)', type(exc).__name__)
