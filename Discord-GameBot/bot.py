@@ -144,8 +144,10 @@ STATUS_MESSAGES = (
 )
 bot = commands.Bot(command_prefix='!', intents=intents, max_messages=100,
                    activity=discord.CustomActivity(name=STATUS_MESSAGES[0]))
-mc_commands = get_group(bot, 'mc', 'Minecraft連携とプレイヤー情報')
-game_commands = get_group(bot, 'game', '対戦・ミニゲーム')
+user_commands = get_group(bot, 'user', 'ユーザー向けコマンド')
+mc_commands = get_subgroup(bot, 'user', 'mc', 'Minecraft連携とプレイヤー情報')
+game_commands = get_subgroup(bot, 'user', 'game', '対戦・ミニゲーム')
+owner_mc_commands = get_subgroup(bot, 'owner', 'mc', 'Minecraft連携の管理')
 admin_commands = get_group(bot, 'admin', 'サーバー管理者向けコマンド')
 
 SHUTDOWN_USERS = frozenset({799820074990698496, 1373931059317833738})
@@ -219,8 +221,6 @@ if CLOUD_MODE:
             view=ShutdownConfirmation(interaction.user.id),
             ephemeral=True,
         )
-
-user_commands = get_group(bot, 'user', 'ユーザー情報とランキング')
 
 from presence_rotation import PresenceRotation
 status_rotation = PresenceRotation(bot, STATUS_MESSAGES)
@@ -732,7 +732,7 @@ async def bridge_vs(interaction: discord.Interaction, name: str, opponent: str, 
 
 
 
-@mc_commands.command(name='delete', description='連携済みアカウントを削除します（管理者専用）')
+@owner_mc_commands.command(name='delete', description='連携済みアカウントを削除します（指定管理者専用）')
 @app_commands.default_permissions(manage_guild=True)
 @app_commands.checks.has_permissions(manage_guild=True)
 @app_commands.describe(userid='削除するDiscordユーザーID（数字のみ）')
@@ -802,7 +802,7 @@ async def on_app_command_error(interaction, error):
 if not TOKEN: raise RuntimeError('DISCORD_BOT_TOKEN が設定されていません。.env を確認してください。')
 if CLOUD_MODE:
     mc_commands.remove_command('link')
-    mc_commands.remove_command('delete')
+    owner_mc_commands.remove_command('delete')
 
 from tensei import register_tensei
 register_tensei(bot)

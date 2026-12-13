@@ -129,7 +129,7 @@ class Game(discord.ui.View):
 
 def register_guess(bot):
     games={}
-    group=get_subgroup(bot, 'game', 'guess', 'みんなで数字当て')
+    group=get_subgroup(bot, 'user', 'game', '対戦・ミニゲーム')
     @group.command(name='number',description='数字当てを募集／回答受付へ進めます')
     async def number(interaction:discord.Interaction):
         game=games.get(interaction.guild_id)

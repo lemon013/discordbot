@@ -572,19 +572,19 @@ def register_music(bot, sound):
     service = Music(bot, sound)
     bot.add_view(MusicView(service))
 
-    @get_group(bot, 'vc', '音声再生・VC機能').command(name='youtube', description='YouTube動画・プレイリストを音楽キューに追加します')
+    @get_subgroup(bot, 'user', 'vc', '音声再生・VC機能').command(name='youtube', description='YouTube動画・プレイリストを音楽キューに追加します')
     @app_commands.guild_only()
     @app_commands.describe(url='YouTube動画または公開プレイリストのURL')
     async def play(interaction: discord.Interaction, url: str):
         await service.enqueue(interaction, url)
 
-    @get_group(bot, 'vc', '音声再生・VC機能').command(name='search', description='YouTubeを検索し、タイトルとリンクを最大7件表示します')
+    @get_subgroup(bot, 'user', 'vc', '音声再生・VC機能').command(name='search', description='YouTubeを検索し、タイトルとリンクを最大7件表示します')
     @app_commands.guild_only()
     @app_commands.describe(query='検索ワード（空白OK・200文字まで）')
     async def search(interaction: discord.Interaction, query: str):
         await service.search(interaction, query)
 
-    @get_group(bot, 'vc', '音声再生・VC機能').command(name='music', description='このVCの音楽ダッシュボードを表示します')
+    @get_subgroup(bot, 'user', 'vc', '音声再生・VC機能').command(name='music', description='このVCの音楽ダッシュボードを表示します')
     @app_commands.guild_only()
     async def music(interaction: discord.Interaction):
         try:

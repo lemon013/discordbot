@@ -307,7 +307,7 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         bot = commands.Bot(command_prefix='!', intents=discord.Intents.default())
         self.addAsyncCleanup(bot.close)
         registry = register_othello(bot)
-        command = bot.tree.get_command('othello')
+        command = bot.tree.get_command('user').get_command('game').get_command('othello')
         option = command.parameters[0]
         self.assertEqual((option.display_name, option.min_value, option.max_value, option.default), ('連続置き回数',0,10,1))
         option = command.parameters[1]

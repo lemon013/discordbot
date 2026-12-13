@@ -195,10 +195,12 @@ class GiveService:
             log.exception('Give expiry check failed; will retry')
 
 
-def register_give(bot, casino, jewel):
+def register_give(bot, casino, admin_jewel):
     service = GiveService(bot, casino)
 
-    @jewel.command(name='give', description='管理者専用：1人1回受け取れるジュエル配布ボードを作成')
+    @admin_jewel.command(name='give', description='1人1回受け取れるジュエル配布ボードを作成（管理者）')
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.rename(title='タイトル', description='説明', button='ボタン名', amount='ジュエル',
                          color='色', duration='有効時間', max_claims='受取人数')
     @app_commands.describe(title='埋め込みボードのタイトル', description='説明（\\nで改行）',

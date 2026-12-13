@@ -255,8 +255,8 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         bot = commands.Bot(command_prefix='!', intents=discord.Intents.default())
         with patch('leveling.LevelStore', return_value=self.store):
             register_leveling(bot)
-        self.assertEqual({c.name for c in bot.tree.get_commands()}, {'rank', 'leaderboard', 'level', 'xp', 'xpbonus'})
-        self.assertTrue(bot.tree.get_command('level').default_permissions.manage_guild)
+        self.assertEqual({c.name for c in bot.tree.get_commands()}, {'user', 'admin'})
+        self.assertTrue(bot.tree.get_command('admin').get_command('level').default_permissions.manage_guild)
         self.assertTrue(bot.intents.voice_states)
         self.assertIn('on_voice_state_update', bot.extra_events)
 
@@ -394,9 +394,9 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         bot = commands.Bot(command_prefix='!', intents=discord.Intents.default())
         with patch('leveling.LevelStore', return_value=self.store):
             service = register_leveling(bot)
-        self.assertTrue(bot.tree.get_command('xp').default_permissions.manage_guild)
+        self.assertTrue(bot.tree.get_command('admin').get_command('xp').default_permissions.manage_guild)
         for group, unit in [('xp', 'xp'), ('level', 'level')]:
-            command = bot.tree.get_command(group).get_command('edit')
+            command = bot.tree.get_command('admin').get_command(group).get_command('edit')
             self.assertEqual([choice.name for choice in command.parameters[0].choices], ['加算', '減算', '指定'])
             service.edit = AsyncMock()
             await command.callback('interaction', 'add', 5, None)

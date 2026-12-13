@@ -135,7 +135,7 @@ class Game8192View(discord.ui.View):
 def register_8192(bot):
     games = {}
 
-    group = get_group(bot, 'game', '対戦・ミニゲーム')
+    group = get_subgroup(bot, 'user', 'game', '対戦・ミニゲーム')
     @group.command(name='8192game', description='1/8192の確率に挑戦！成功でXP、クリアで3レベル＋3000ジュエル')
     @app_commands.guild_only()
     async def start(interaction: discord.Interaction):

@@ -132,7 +132,7 @@ class TenseiView(discord.ui.View):
 
 
 def register_tensei(bot):
-    @get_group(bot, 'game', '対戦・ミニゲーム').command(name='tensei', description='世界でもっとも深いガチャ')
+    @get_subgroup(bot, 'user', 'game', '対戦・ミニゲーム').command(name='tensei', description='世界でもっとも深いガチャ')
     async def tensei(interaction: discord.Interaction):
         await interaction.response.defer(thinking=True)
         view = TenseiView(interaction.user.id)

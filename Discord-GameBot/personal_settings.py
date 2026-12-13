@@ -199,7 +199,7 @@ class SpeedModal(discord.ui.Modal, title='読み上げ速度'):
 def register_personal_settings(bot, reading):
     service = Settings(reading)
 
-    @get_group(bot, 'vc', '音声再生・VC機能').command(name='settings', description='自分の読み上げ音声・速度・通知をパネルで設定します')
+    @get_subgroup(bot, 'user', 'vc', '音声再生・VC機能').command(name='settings', description='自分の読み上げ音声・速度・通知をパネルで設定します')
     @app_commands.guild_only()
     async def settings(interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)

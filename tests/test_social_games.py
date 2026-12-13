@@ -109,7 +109,7 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
     async def test_slash_option_sets_duplicate_mode(self):
         bot = SimpleNamespace(tree=discord.app_commands.CommandTree(discord.Client(intents=discord.Intents.none())))
         register_social_games(bot)
-        command = bot.tree.get_command('ito')
+        command = bot.tree.get_command('user').get_command('game').get_command('ito')
         self.assertEqual(command.parameters[0].display_name, '数字の重複')
         self.assertFalse(command.parameters[0].required)
         interaction = self.interaction()
@@ -220,14 +220,14 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
     async def test_commands_register_and_existing_game_is_reused(self):
         bot = SimpleNamespace(tree=discord.app_commands.CommandTree(discord.Client(intents=discord.Intents.none())))
         register_social_games(bot)
-        self.assertEqual({command.name for command in bot.tree.get_commands()}, {'ito', 'insider'})
+        self.assertEqual({command.name for command in bot.tree.get_commands()}, {'user'})
         interaction = self.interaction()
         interaction.edit_original_response.return_value = SimpleNamespace(edit=AsyncMock(), jump_url='https://discord.com/channels/test')
-        await bot.tree.get_command('ito').callback(interaction)
+        await bot.tree.get_command('user').get_command('game').get_command('ito').callback(interaction)
         game = interaction.edit_original_response.call_args.kwargs['view']
         self.games.append(game)
         second = self.interaction(2)
-        await bot.tree.get_command('insider').callback(second)
+        await bot.tree.get_command('user').get_command('game').get_command('insider').callback(second)
         self.assertIn('ito', second.edit_original_response.call_args.kwargs['content'])
 
 

@@ -320,9 +320,9 @@ class CasinoCommandTests(unittest.IsolatedAsyncioTestCase):
         with patch('casino.CasinoStore', return_value=self.store):
             service = register_casino(bot)
         self.assertEqual({c.name for c in bot.tree.get_command('casino').commands}, {'slot', 'coinflip', 'dice', 'help', 'blackjack'})
-        self.assertEqual({c.name for c in bot.tree.get_command('jewel').commands}, {'balance', 'daily', 'history', 'leaderboard', 'edit', 'give'})
-        self.assertEqual({c.name for c in bot.tree.get_command('admin').get_command('jewel').commands}, {'giftcode', 'giftlist'})
-        self.assertEqual({c.name for c in bot.tree.get_command('user').get_command('jewel').commands}, {'code'})
+        self.assertEqual({c.name for c in bot.tree.get_command('jewel').commands}, {'balance', 'daily', 'history', 'leaderboard'})
+        self.assertEqual({c.name for c in bot.tree.get_command('admin').get_command('jewel').commands}, {'edit', 'give', 'giftcode', 'giftlist'})
+        self.assertEqual({c.name for c in bot.tree.get_command('user').get_command('jewel').commands}, {'code', 'gift'})
         service.execute = AsyncMock()
         await bot.tree.get_command('casino').get_command('dice').callback('interaction', 100, 6)
         service.execute.assert_awaited_once_with('interaction', 'dice', wager=100, choice=6)
@@ -358,8 +358,7 @@ class CasinoCommandTests(unittest.IsolatedAsyncioTestCase):
         bot = commands.Bot(command_prefix='!', intents=discord.Intents.default())
         with patch('casino.CasinoStore', return_value=self.store):
             service = register_casino(bot)
-        command = bot.tree.get_command('gift')
-        self.assertTrue(command.guild_only)
+        command = bot.tree.get_command('user').get_command('jewel').get_command('gift')
         self.assertTrue(all(parameter.required for parameter in command.parameters))
         service.execute = AsyncMock()
         await command.callback('interaction', 'recipient', 100)

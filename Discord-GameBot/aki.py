@@ -293,7 +293,7 @@ class AkiService:
 def register_aki(bot, ai):
     service = AkiService(ai)
 
-    @get_group(bot, 'game', '対戦・ミニゲーム').command(name='aki', description='AIが質問して、思い浮かべた人物・キャラクターを当てます')
+    @get_subgroup(bot, 'user', 'game', '対戦・ミニゲーム').command(name='aki', description='AIが質問して、思い浮かべた人物・キャラクターを当てます')
     @app_commands.guild_only()
     async def aki(interaction: discord.Interaction):
         await service.start(interaction)

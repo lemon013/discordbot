@@ -23,6 +23,7 @@
 - 管理者: `/admin jewel giftcode` でギフトコードを作成。
 - 管理者: `/admin jewel giftlist` で一覧・無効化。
 - ユーザー: `/user jewel code` で受取。
+- Minecraft・ミニゲーム・VC操作は `/user mc`、`/user game`、`/user vc` 配下に整理する。
 - Botバージョン: `v1.9.0`。
 
 ## ChatGPT間の引き継ぎ
