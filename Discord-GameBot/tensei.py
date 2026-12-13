@@ -113,7 +113,7 @@ class TenseiView(discord.ui.View):
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.player_id:
-            await interaction.response.send_message('自分の人生は `/game tensei` で引いてください。', ephemeral=True)
+            await interaction.response.send_message('自分の人生は `/user game tensei` で引いてください。', ephemeral=True)
             return False
         return True
 

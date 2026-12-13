@@ -53,14 +53,15 @@ class DownloadTests(unittest.IsolatedAsyncioTestCase):
         sound = SimpleNamespace(invoke=AsyncMock())
         music = register_youtube_play(bot, sound)
         music.enqueue = AsyncMock()
-        command = bot.tree.get_command('play')
+        group = bot.tree.get_command('user').get_command('vc')
+        command = group.get_command('musicadd')
         self.assertTrue(command.guild_only)
         self.assertEqual(command.parameters[0].name, 'url')
         call = SimpleNamespace(response=SimpleNamespace(send_message=AsyncMock()))
         await command.callback(call, URL)
         music.enqueue.assert_awaited_once_with(call, URL)
         self.assertIs(sound.music, music)
-        self.assertIsNotNone(bot.tree.get_command('music'))
+        self.assertIsNotNone(group.get_command('dashboard'))
         await bot.close()
 
     async def test_download_updates_title_and_size_and_keeps_secrets_out_of_worker_environment(self):

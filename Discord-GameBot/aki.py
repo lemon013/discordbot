@@ -118,7 +118,7 @@ class AkiView(discord.ui.View):
     async def on_timeout(self):
         async with self.game.lock:
             if self.game.view is self and not self.game.done:
-                await self.game.finish('5分間操作がなかったため終了しました。もう一度 `/game aki` で遊べます。')
+                await self.game.finish('5分間操作がなかったため終了しました。もう一度 `/user game aki` で遊べます。')
 
 
 class AkiGame:
@@ -144,7 +144,7 @@ class AkiGame:
                 description = f'思い浮かべたのは **{display(self.text)}** ですか？\n当たっているか教えてねリミ！'
             else:
                 description = self.text
-        embed = discord.Embed(title='🔮 AI人物当て /game aki', description=description, colour=0x9966CC)
+        embed = discord.Embed(title='🔮 AI人物当て /user game aki', description=description, colour=0x9966CC)
         provider = 'Groq' if self.model in GROQ_MODELS else 'Gemini'
         embed.set_footer(text=f'回答 {len(self.answers)}/{MAX_QUESTIONS}問・推測 {self.guesses}/{MAX_GUESSES}回'
                               f'｜操作は開始した本人のみ｜質問と回答を{provider}に送信')
@@ -228,14 +228,14 @@ class AkiGame:
                 self.message = interaction.message
             self.revision += 1
             if action == 'quit':
-                await self.finish('ゲームを終了しました。また `/game aki` で遊んでねリミ！')
+                await self.finish('ゲームを終了しました。また `/user game aki` で遊んでねリミ！')
                 return
             if self.pending_finish is not None:
                 await self.finish(self.pending_finish, reward=True)
                 return
             if self.phase == 'guess':
                 if action == 'correct':
-                    await self.finish(f'🎉 **{display(self.text)}**！当てられたリミ！\nまた `/game aki` で遊んでね。', reward=True)
+                    await self.finish(f'🎉 **{display(self.text)}**！当てられたリミ！\nまた `/user game aki` で遊んでね。', reward=True)
                     return
                 self.rejected.append(self.text)
                 if self.guesses >= MAX_GUESSES:
@@ -258,7 +258,7 @@ class AkiService:
             return
         key = (interaction.guild_id, interaction.user.id)
         if key in self.games:
-            await interaction.response.send_message('進行中の `/game aki` があります。元のパネルの「終了」を押すか、5分間の操作期限を待ってください。', ephemeral=True)
+            await interaction.response.send_message('進行中の `/user game aki` があります。元のパネルの「終了」を押すか、5分間の操作期限を待ってください。', ephemeral=True)
             return
         model = self.ai.settings(interaction.guild_id)['model']
         key_name = 'GROQ_API_KEY' if model in GROQ_MODELS else 'GEMINI_API_KEY'

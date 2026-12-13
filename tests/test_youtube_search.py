@@ -76,7 +76,7 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
     async def test_search_can_run_in_text_channel_without_voice_and_shows_titles_and_links(self):
         bot = commands.Bot(command_prefix='!', intents=discord.Intents.none())
         service = register_youtube_play(bot, SimpleNamespace(status=AsyncMock()))
-        command = bot.tree.get_command('search')
+        command = bot.tree.get_command('user').get_command('vc').get_command('search')
         self.assertTrue(command.guild_only)
         self.assertEqual(command.parameters[0].name, 'query')
         interaction = SimpleNamespace(response=SimpleNamespace(send_message=AsyncMock()),

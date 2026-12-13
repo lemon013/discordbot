@@ -153,7 +153,7 @@ def register_8192(bot):
             game.close()
             view.stop()
             raise
-    alias = app_commands.Command(name='8192games', description='1/8192ゲーム（/game 8192game と同じ）', callback=start.callback)
+    alias = app_commands.Command(name='8192games', description='1/8192ゲーム（/user game 8192game と同じ）', callback=start.callback)
     alias.guild_only = True
     group.add_command(alias)
     return games

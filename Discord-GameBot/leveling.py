@@ -470,7 +470,7 @@ def register_leveling(bot):
     admin_level = get_subgroup(bot, 'admin', 'level', 'レベル設定・編集')
     admin_xp = get_subgroup(bot, 'admin', 'xp', 'XP編集')
 
-    @user_group.command(name='rank', description='自分またはメンバーのレベル・XPを確認します')
+    @user_level.command(name='rank', description='自分またはメンバーのレベル・XPを確認します')
     @app_commands.guild_only()
     @app_commands.describe(member='確認するメンバー（省略で自分）')
     async def rank(interaction: discord.Interaction, member: discord.Member | None = None):

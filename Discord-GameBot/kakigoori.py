@@ -144,7 +144,7 @@ class KakigooriView(discord.ui.View):
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.player_id:
-            await interaction.response.send_message('自分のかき氷は `/game kakigoori` で作ってください。', ephemeral=True)
+            await interaction.response.send_message('自分のかき氷は `/user game kakigoori` で作ってください。', ephemeral=True)
             return False
         if self.reward_busy:
             await interaction.response.send_message('報酬を保存中です。少しお待ちください。', ephemeral=True)
