@@ -22,6 +22,7 @@ function timeText() { const room = state.room; if (!room?.endsAt) return room?.p
 function render() {
   const room = state.room; if (!room) return;
   $('#timer').textContent = timeText(); $('#theme').textContent = room.prompt?.theme || '参加者を待っています';
+  $('#room-info').textContent = `部屋コード: ${room.code}`;
   const finder = room.players.find((entry) => entry.id === room.finderId);
   const selfFinder = room.finderId === state.playerId;
   $('#role').textContent = room.phase === 'lobby' ? '3人以上集まったら、ホストがゲームを開始します。' : room.phase === 'draw' ? (selfFinder ? 'あなたは「さがす役」。隠し物を見ずに、背景づくりを手伝おう。' : `隠し物は「${room.prompt.target}」。背景に紛れ込ませよう！`) : room.phase === 'find' ? (selfFinder ? '隠し物があると思う位置をキャンバス上でクリック！' : `${finder?.name || 'さがす役'} が隠し物を探しています。`) : '結果を確認しよう。';
@@ -44,6 +45,7 @@ async function join() { setError(); const code = $('#room-code').value.trim().to
 async function sendStroke(stroke) { state.local.push(stroke); renderCanvas(); try { await api(`/api/rooms/${state.code}/draw`, { method: 'POST', body: JSON.stringify({ playerId: state.playerId, stroke }) }); state.local = state.local.filter((entry) => entry !== stroke); await refresh(); } catch (error) { state.local = state.local.filter((entry) => entry !== stroke); $('#result').textContent = error.message; renderCanvas(); } }
 
 $('#create').addEventListener('click', create); $('#join').addEventListener('click', join);
+$('#copy-room').addEventListener('click', async () => { try { await navigator.clipboard.writeText(state.code); $('#copy-room').textContent = 'コピーしました'; setTimeout(() => { $('#copy-room').textContent = '部屋コードをコピー'; }, 1500); } catch { $('#result').textContent = `部屋コード: ${state.code}`; } });
 $('#start').addEventListener('click', async () => { try { await api(`/api/rooms/${state.code}/start`, { method: 'POST', body: JSON.stringify({ playerId: state.playerId }) }); await refresh(); } catch (error) { $('#result').textContent = error.message; } });
 $('#scan-button').addEventListener('click', async () => { try { $('#scan-button').disabled = true; $('#scan-message').textContent = 'AIが絵を調べています…'; const image = canvas.toDataURL('image/png'); await api(`/api/rooms/${state.code}/scan`, { method: 'POST', body: JSON.stringify({ playerId: state.playerId, image }) }); await refresh(); } catch (error) { $('#result').textContent = error.message; await refresh(); } });
 $('#mark-button').addEventListener('click', () => { state.markMode = !state.markMode; render(); });
