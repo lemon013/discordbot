@@ -17,7 +17,7 @@ function renderCanvas() { clearCanvas(); for (const stroke of [...(state.room?.s
 function position(event) { const rect = canvas.getBoundingClientRect(); const point = event.touches?.[0] || event; return { x: Math.max(0, Math.min(1, (point.clientX - rect.left) / rect.width)), y: Math.max(0, Math.min(1, (point.clientY - rect.top) / rect.height)) }; }
 function canDraw() { return state.room?.phase === 'draw'; }
 function setError(message = '') { $('#entry-error').textContent = message; }
-function timeText() { const room = state.room; if (!room?.endsAt) return room?.phase === 'lobby' ? '準備中' : ''; const seconds = Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)); return room.phase === 'draw' ? `のこり ${seconds}秒` : room.phase === 'find' ? `探索 ${seconds}秒` : '結果発表'; }
+function timeText() { const room = state.room; if (room?.phase === 'mark') return '場所を確定'; if (!room?.endsAt) return room?.phase === 'lobby' ? '準備中' : ''; const seconds = Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)); return room.phase === 'draw' ? `のこり ${seconds}秒` : room.phase === 'find' ? `探索 ${seconds}秒` : '結果発表'; }
 
 function render() {
   const room = state.room; if (!room) return;
@@ -25,13 +25,16 @@ function render() {
   $('#room-info').textContent = `部屋コード: ${room.code}`;
   const finder = room.players.find((entry) => entry.id === room.finderId);
   const selfFinder = room.finderId === state.playerId;
-  $('#role').textContent = room.phase === 'lobby' ? '3人以上集まったら、ホストがゲームを開始します。' : room.phase === 'draw' ? (selfFinder ? 'あなたは「さがす役」。隠し物を見ずに、背景づくりを手伝おう。' : `隠し物は「${room.prompt.target}」。背景に紛れ込ませよう！`) : room.phase === 'find' ? (selfFinder ? '隠し物があると思う位置をキャンバス上でクリック！' : `${finder?.name || 'さがす役'} が隠し物を探しています。`) : '結果を確認しよう。';
+  $('#role').textContent = room.phase === 'lobby' ? '3人以上集まったら、ホストがゲームを開始します。' : room.phase === 'draw' ? (selfFinder ? 'あなたは「さがす役」。お題は見ない・聞かないで、背景づくりを手伝おう。' : `隠し物は「${room.prompt.target}」。さがす役に口で言わず、背景に紛れ込ませよう！`) : room.phase === 'mark' ? (room.hostId === state.playerId ? '描画を確認して、隠し物の位置をキャンバス上で1回クリックして確定してください。' : 'ホストが隠し物の場所を確定しています。') : room.phase === 'find' ? (selfFinder ? '隠し物があると思う位置をキャンバス上でクリック！' : `${finder?.name || 'さがす役'} が隠し物を探しています。`) : '結果を確認しよう。';
   $('#players').innerHTML = room.players.map((entry) => `<li>${escapeHtml(entry.name)}${entry.id === room.hostId ? '<span class="badge">ホスト</span>' : ''}${entry.id === room.finderId ? '<span class="badge">さがす役</span>' : ''}</li>`).join('');
   $('#start').hidden = !(room.phase === 'lobby' && room.hostId === state.playerId); $('#start').disabled = room.players.length < 3;
+  $('#rematch').hidden = !(room.phase === 'result' && room.hostId === state.playerId);
   $('#close-room').hidden = room.hostId !== state.playerId;
   $('#scan-count').textContent = `${room.scans.length} / 3`; const latest = room.scans.at(-1); $('#scan-message').textContent = latest ? `AI: ${latest.reason}` : 'AIはまだ絵を見ていません。';
-  $('#scan-button').disabled = room.phase !== 'draw' || room.scans.length >= 3; $('#mark-button').hidden = room.phase !== 'draw' || selfFinder;
-  $('#mark-button').textContent = state.markMode ? 'キャンバスをクリックして位置を決める' : '隠し物の場所を決める'; canvas.parentElement.classList.toggle('finding', room.phase === 'find' && selfFinder || state.markMode);
+  const isHost = room.hostId === state.playerId;
+  $('#scan-button').hidden = !isHost; $('#scan-button').disabled = room.phase !== 'draw' || room.scans.length >= 3;
+  $('#mark-button').hidden = !isHost || room.phase !== 'mark';
+  $('#mark-button').textContent = state.markMode ? 'キャンバスをクリックして確定する' : '隠し物の場所を確定する'; canvas.parentElement.classList.toggle('finding', room.phase === 'find' && selfFinder || state.markMode);
   $('#scan-layer').innerHTML = room.scans.map((scan) => `<div class="scan-pin" style="left:${scan.position.x * 100}%;top:${scan.position.y * 100}%">AI</div>`).join('');
   if (room.phase === 'result' && room.result) {
     const win = room.result.humanFound && !room.result.aiFound; $('#result').innerHTML = `<strong>${win ? '人間チームの勝ち！' : '今回はAIの勝ち！'}</strong><br>人間: ${room.result.humanFound ? '発見成功' : '見つけられなかった'} ／ AI: ${room.result.aiFound ? '発見してしまった' : '見つけられなかった'}`;
@@ -49,10 +52,10 @@ async function sendStroke(stroke) { state.local.push(stroke); renderCanvas(); tr
 $('#create').addEventListener('click', create); $('#join').addEventListener('click', join);
 $('#copy-room').addEventListener('click', async () => { try { await navigator.clipboard.writeText(state.code); $('#copy-room').textContent = 'コピーしました'; setTimeout(() => { $('#copy-room').textContent = '部屋コードをコピー'; }, 1500); } catch { $('#result').textContent = `部屋コード: ${state.code}`; } });
 $('#start').addEventListener('click', async () => { try { await api(`/api/rooms/${state.code}/start`, { method: 'POST', body: JSON.stringify({ playerId: state.playerId }) }); await refresh(); } catch (error) { $('#result').textContent = error.message; } });
+$('#rematch').addEventListener('click', async () => { try { await api(`/api/rooms/${state.code}/rematch`, { method: 'POST', body: JSON.stringify({ playerId: state.playerId }) }); await refresh(); } catch (error) { $('#result').textContent = error.message; } });
 $('#close-room').addEventListener('click', async () => { if (!confirm('この部屋を閉じます。参加者全員が退出になります。')) return; try { await api(`/api/rooms/${state.code}/close`, { method: 'POST', body: JSON.stringify({ playerId: state.playerId }) }); leaveRoom('部屋を閉じました。'); } catch (error) { $('#result').textContent = error.message; } });
 $('#scan-button').addEventListener('click', async () => { try { $('#scan-button').disabled = true; $('#scan-message').textContent = 'AIが絵を調べています…'; const image = canvas.toDataURL('image/png'); await api(`/api/rooms/${state.code}/scan`, { method: 'POST', body: JSON.stringify({ playerId: state.playerId, image }) }); await refresh(); } catch (error) { $('#result').textContent = error.message; await refresh(); } });
 $('#mark-button').addEventListener('click', () => { state.markMode = !state.markMode; render(); });
-$('#clear-local').addEventListener('click', () => { state.local = []; renderCanvas(); });
 canvas.addEventListener('pointerdown', (event) => { if (!canDraw() && !(state.room?.phase === 'find' && state.room.finderId === state.playerId) && !state.markMode) return; const at = position(event); if (state.markMode) { api(`/api/rooms/${state.code}/mark-target`, { method: 'POST', body: JSON.stringify({ playerId: state.playerId, position: at }) }).then(() => { state.markMode = false; refresh(); }).catch((error) => { $('#result').textContent = error.message; }); return; } if (state.room.phase === 'find') { api(`/api/rooms/${state.code}/guess`, { method: 'POST', body: JSON.stringify({ playerId: state.playerId, position: at }) }).then(refresh).catch((error) => { $('#result').textContent = error.message; }); return; } canvas.setPointerCapture(event.pointerId); state.current = { points: [at], color: $('#color').value, width: Number($('#width').value) }; });
 canvas.addEventListener('pointermove', (event) => { if (!state.current) return; state.current.points.push(position(event)); renderCanvas(); drawStroke(state.current); });
 canvas.addEventListener('pointerup', () => { if (!state.current) return; const stroke = state.current; state.current = null; if (stroke.points.length >= 2) sendStroke(stroke); });

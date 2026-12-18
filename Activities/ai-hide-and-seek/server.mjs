@@ -72,7 +72,8 @@ function newRoom(hostName) {
 function advance(room) {
   const now = Date.now();
   if (room.phase === 'draw' && now >= room.endsAt) {
-    room.phase = 'find'; room.endsAt = now + FIND_MS;
+    if (room.targetPosition) { room.phase = 'find'; room.endsAt = now + FIND_MS; }
+    else { room.phase = 'mark'; room.endsAt = null; }
   }
   if (room.phase === 'find' && (room.finderGuess || now >= room.endsAt)) {
     room.phase = 'result'; room.finishedAt = now;
@@ -181,7 +182,10 @@ async function api(request, response, path) {
     if (room.hostId !== current.id) return json(response, 403, { error: '開始できるのはホストだけです。' });
     if (room.players.length < 3) return json(response, 400, { error: '3人以上で開始してください。' });
     const [theme, target] = prompts[Math.floor(Math.random() * prompts.length)];
-    room.prompt = { theme, target }; room.finderId = room.players[Math.floor(Math.random() * room.players.length)].id;
+    room.prompt = { theme, target };
+    // The host confirms the exact location, so they must always know the secret.
+    const finderCandidates = room.players.filter((entry) => entry.id !== room.hostId);
+    room.finderId = finderCandidates[Math.floor(Math.random() * finderCandidates.length)].id;
     room.strokes = []; room.scans = []; room.targetPosition = null; room.finderGuess = null;
     room.phase = 'draw'; room.endsAt = Date.now() + ROUND_MS;
     return json(response, 200, snapshot(room, current.id));
@@ -196,12 +200,14 @@ async function api(request, response, path) {
     return json(response, 202, { ok: true });
   }
   if (request.method === 'POST' && parts[3] === 'mark-target') {
-    if (room.phase !== 'draw' || room.finderId === current.id) return json(response, 400, { error: '隠す側だけが描画時間中に位置を決められます。' });
+    if (room.phase !== 'mark' || room.hostId !== current.id) return json(response, 400, { error: '描画終了後、隠し場所を確定できるのはホストだけです。' });
     const marked = point(data.position); if (!marked) return json(response, 400, { error: '位置が正しくありません。' });
-    room.targetPosition = marked; return json(response, 200, { ok: true });
+    room.targetPosition = marked; room.phase = 'find'; room.endsAt = Date.now() + FIND_MS;
+    return json(response, 200, { ok: true });
   }
   if (request.method === 'POST' && parts[3] === 'scan') {
     if (room.phase !== 'draw') return json(response, 400, { error: '描画時間中だけスキャンできます。' });
+    if (room.hostId !== current.id) return json(response, 403, { error: 'AIスキャンを実行できるのはホストだけです。' });
     if (room.scans.length >= 3) return json(response, 400, { error: 'AIスキャンは3回までです。' });
     const scan = await aiScan(room, data.image);
     room.scans.push({ ...scan, at: Date.now() }); return json(response, 200, scan);
@@ -210,6 +216,13 @@ async function api(request, response, path) {
     if (room.phase !== 'find' || room.finderId !== current.id) return json(response, 400, { error: 'さがす役だけが探索時間中に回答できます。' });
     const guess = point(data.position); if (!guess) return json(response, 400, { error: '位置が正しくありません。' });
     room.finderGuess = guess; advance(room); return json(response, 200, snapshot(room, current.id));
+  }
+  if (request.method === 'POST' && parts[3] === 'rematch') {
+    if (room.hostId !== current.id) return json(response, 403, { error: 'もう一回を開始できるのはホストだけです。' });
+    if (room.phase !== 'result') return json(response, 400, { error: '結果発表後にもう一回を開始できます。' });
+    room.strokes = []; room.scans = []; room.prompt = null; room.finderId = null;
+    room.targetPosition = null; room.finderGuess = null; room.phase = 'lobby'; room.endsAt = null; room.finishedAt = null;
+    return json(response, 200, snapshot(room, current.id));
   }
   return json(response, 404, { error: '見つからない操作です。' });
 }
