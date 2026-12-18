@@ -114,18 +114,34 @@ function point(value) {
 async function aiScan(room, image) {
   const base64 = String(image || '').replace(/^data:image\/png;base64,/, '');
   if (!base64 || Buffer.byteLength(base64, 'base64') > MAX_IMAGE_BYTES) throw new Error('キャンバス画像が大きすぎます。');
-  const key = process.env.ACTIVITY_GEMINI_API_KEY || process.env.GEMINI_API_KEY;
-  if (!key) throw new Error('ActivityサーバーにACTIVITY_GEMINI_API_KEYが設定されていません。');
-  const model = process.env.ACTIVITY_GEMINI_MODEL || 'gemini-2.5-flash';
+  const provider = (process.env.ACTIVITY_AI_PROVIDER || 'groq').toLowerCase();
   const instruction = `あなたはお絵描きゲームの画像認識AIです。テーマは「${room.prompt.theme}」。画像内から「${room.prompt.target}」を探してください。画像の左上をx=0,y=0、右下をx=1,y=1として、もっともありそうな場所を選んでください。JSONだけを返してください。形式: {"x":0.5,"y":0.5,"reason":"短い日本語の理由"}。見つからない時も推測位置を返してください。`;
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: instruction }, { inline_data: { mime_type: 'image/png', data: base64 } }] }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 180 } }),
-    signal: AbortSignal.timeout(45_000),
-  });
-  if (!response.ok) throw new Error('AIスキャンに失敗しました。キー・モデル・利用上限を確認してください。');
-  const data = await response.json();
-  const raw = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
+  let response; let raw;
+  if (provider === 'groq') {
+    const key = process.env.ACTIVITY_GROQ_API_KEY || process.env.GROQ_API_KEY;
+    if (!key) throw new Error('ActivityサーバーにACTIVITY_GROQ_API_KEYが設定されていません。');
+    const model = process.env.ACTIVITY_GROQ_MODEL || 'qwen/qwen3.8-27b';
+    response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: [{ type: 'text', text: instruction }, { type: 'image_url', image_url: { url: `data:image/png;base64,${base64}` } }] }], response_format: { type: 'json_object' }, temperature: 0.2, max_completion_tokens: 180 }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!response.ok) throw new Error('GroqのAIスキャンに失敗しました。キー・画像対応モデル・利用上限を確認してください。');
+    const data = await response.json(); raw = data.choices?.[0]?.message?.content || '';
+  } else if (provider === 'gemini') {
+    const key = process.env.ACTIVITY_GEMINI_API_KEY || process.env.GEMINI_API_KEY;
+    if (!key) throw new Error('ActivityサーバーにACTIVITY_GEMINI_API_KEYが設定されていません。');
+    const model = process.env.ACTIVITY_GEMINI_MODEL || 'gemini-2.5-flash';
+    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: instruction }, { inline_data: { mime_type: 'image/png', data: base64 } }] }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 180 } }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!response.ok) throw new Error('GeminiのAIスキャンに失敗しました。キー・モデル・利用上限を確認してください。');
+    const data = await response.json(); raw = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
+  } else {
+    throw new Error('ACTIVITY_AI_PROVIDER は groq または gemini を指定してください。');
+  }
   let parsed;
   try { parsed = JSON.parse(raw); } catch { throw new Error('AIスキャンの結果を読み取れませんでした。'); }
   const position = point(parsed);

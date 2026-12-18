@@ -4,11 +4,11 @@ Discordのボイスチャンネルで遊ぶ、協力型お絵描きゲームで�
 
 ## 起動
 
-Node.js 18以上で、次のように実行します。
+Node.js 18以上で、次のように実行します。既存Botと同じGroqを標準で使います。
 
 ```powershell
 Copy-Item .env.example .env
-# .env に ACTIVITY_GEMINI_API_KEY を設定
+# .env に ACTIVITY_GROQ_API_KEY を設定
 npm run start
 ```
 
@@ -23,8 +23,8 @@ npm run start
 
 ## プライバシーと運用
 
-- Geminiへ送るのは、AIスキャン時のキャンバス画像と隠し物の名前だけです。Discordのメッセージ、ユーザーID、Botトークンは送信しません。
+- Groq（または設定したGemini）へ送るのは、AIスキャン時のキャンバス画像と隠し物の名前だけです。Discordのメッセージ、ユーザーID、Botトークンは送信しません。
 - 絵・部屋・入力内容は永続保存しません。空室は90分、終了済みの絵は15分でメモリーから削除します。
-- `ACTIVITY_GEMINI_API_KEY` はActivityを動かすサーバーの環境変数にのみ設定します。既存Botの `.env` をブラウザへコピーしてはいけません。
+- `ACTIVITY_GROQ_API_KEY` はActivityを動かすサーバーの環境変数にのみ設定します。既存Botの `.env` をブラウザへコピーしてはいけません。
 
 現在は公開前の最小版です。Discordアカウントの本人確認と永続的なランキングは、Activity用の公開サーバーが決まってから追加します。
