@@ -173,6 +173,10 @@ async function api(request, response, path) {
   }
   const current = player(room, data.playerId);
   if (!current) return json(response, 403, { error: 'この部屋の参加者ではありません。' });
+  if (request.method === 'POST' && parts[3] === 'close') {
+    if (room.hostId !== current.id) return json(response, 403, { error: '部屋を閉じられるのはホストだけです。' });
+    rooms.delete(room.code); return json(response, 200, { ok: true });
+  }
   if (request.method === 'POST' && parts[3] === 'start') {
     if (room.hostId !== current.id) return json(response, 403, { error: '開始できるのはホストだけです。' });
     if (room.players.length < 3) return json(response, 400, { error: '3人以上で開始してください。' });
