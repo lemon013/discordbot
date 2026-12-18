@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AIかくれんぼ | Unlimited</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main>
+      <header>
+        <div><p class="eyebrow">UNLIMITED ACTIVITY</p><h1>AIかくれんぼ</h1></div>
+        <div id="timer" class="timer">準備中</div>
+      </header>
+      <section id="entry" class="card entry">
+        <h2>人間には見える。AIには見えない。</h2>
+        <p>みんなで絵の中に隠し物を紛れ込ませ、AIの目をくらませよう。</p>
+        <label>表示名<input id="name" maxlength="24" placeholder="プレイヤー名"></label>
+        <div class="buttons"><button id="create">部屋を作る</button><input id="room-code" maxlength="6" placeholder="部屋コード"><button id="join" class="secondary">部屋に入る</button></div>
+        <p id="entry-error" class="error" aria-live="polite"></p>
+      </section>
+      <section id="game" hidden>
+        <div class="top-grid">
+          <section class="card objective"><p class="eyebrow">今回の舞台</p><h2 id="theme">参加者を待っています</h2><p id="role">3人以上集まったらホストが開始できます。</p></section>
+          <section class="card scan"><p class="eyebrow">AIスキャン <span id="scan-count">0 / 3</span></p><p id="scan-message">AIはまだ絵を見ていません。</p><button id="scan-button" class="secondary">AIにスキャンさせる</button></section>
+        </div>
+        <section class="board card">
+          <div class="canvas-wrap"><canvas id="canvas" width="1000" height="650" aria-label="共有お絵描きキャンバス"></canvas><div id="scan-layer"></div></div>
+          <div class="tools"><label>色<input id="color" type="color" value="#172033"></label><label>太さ<input id="width" type="range" min="2" max="30" value="7"></label><button id="mark-button" class="secondary">隠し物の場所を決める</button><button id="clear-local" class="ghost">自分の線を消す</button></div>
+        </section>
+        <section class="bottom-grid">
+          <section class="card"><p class="eyebrow">参加者</p><ul id="players"></ul><button id="start" hidden>ゲーム開始</button></section>
+          <section class="card"><p class="eyebrow">結果</p><div id="result">ゲーム開始を待っています。</div></section>
+        </section>
+      </section>
+    </main>
+    <template id="scan-template"><div class="scan-pin">AI</div></template>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
