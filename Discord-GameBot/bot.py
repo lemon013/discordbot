@@ -151,7 +151,7 @@ admin_commands = get_group(bot, 'admin', 'サーバー管理者向けコマン�
 admin_bot_commands = get_subgroup(bot, 'admin', 'bot', 'Botの管理')
 
 SHUTDOWN_USERS = frozenset({1071043710554492978, 1373931059317833738})
-SHUTDOWN_NOTIFY_USER = 799820074990698496
+SHUTDOWN_NOTIFY_USER = 1071043710554492978
 SHUTDOWN_MARKER = Path(__file__).resolve().parents[1] / 'logs' / 'gamebot-shutdown.log'
 shutdown_in_progress = False
 
