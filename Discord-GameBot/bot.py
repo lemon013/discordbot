@@ -16,7 +16,7 @@ load_dotenv()
 TOKEN = os.getenv('DISCORD_BOT_TOKEN')
 TEST_GUILD_ID = os.getenv('TEST_GUILD_ID')
 CLOUD_MODE = os.getenv('CLOUD_MODE', '').lower() in ('1', 'true', 'yes')
-BOT_VERSION = 'v1.9.0'
+BOT_VERSION = 'v2.0.0'
 MIN_PLAYERS, MAX_PLAYERS = 3, 20
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger('wordwolfex')
@@ -818,6 +818,8 @@ casino_service = register_casino(bot)
 bot.casino_service = casino_service
 from tickets import register_tickets
 register_tickets(bot, casino_service.store)
+from study import register_study
+register_study(bot, casino_service.store.connect)
 from solo_rewards import SoloRewards
 bot.solo_rewards = SoloRewards(casino_service.store, bot.leveling_service.store)
 from shop import register_shop
