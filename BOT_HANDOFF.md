@@ -25,7 +25,8 @@
 - 管理者: `/admin jewel giftlist` で一覧・無効化。
 - ユーザー: `/user jewel code` で受取。
 - コマンド構文は `/<実行権限> <カテゴリー> <詳細>`。Minecraft・ミニゲーム・VC操作は `/user mc`、`/user game`、`/user vc` 配下に整理する。
-- Botバージョン: `v1.9.0`。
+- 勉強記録: `/user study start`、`board`、`stop`、`finish`、`rank`。VC退出で自動保存します。学習記録はジュエルと同じSQLite DBに保存され、既存のプレイヤーバックアップに含まれます。
+- Botバージョン: `v2.0.0`。
 
 ## ChatGPT間の引き継ぎ
 
