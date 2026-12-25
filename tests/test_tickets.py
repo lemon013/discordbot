@@ -17,7 +17,7 @@ from shop import ShopStore, ShopError, ShopService
 from solo_rewards import SoloRewards
 from party_rewards import PartyRewards
 from ticket_store import TicketStore, RewardAudio
-from tickets import register_tickets, ranking_embed, percentage, OWNER_ID
+from tickets import register_tickets, ranking_embed, percentage
 import player_backup
 
 
@@ -151,12 +151,13 @@ class TicketUITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(percentage(1, 4), '25.0000%')
 
     async def test_only_exact_owner_can_draw_and_guild_results_are_public_embeds(self):
-        command = self.bot.tree.get_command('tyuusen')
+        command = self.bot.tree.get_command('owner').get_command('tyuusen')
+        self.interaction.user.id = 799820074990698496
         with patch.object(self.bot.ticket_store, 'draw') as draw:
             await command.callback(self.interaction)
             draw.assert_not_called()
         self.assertTrue(self.interaction.response.send_message.call_args.kwargs['ephemeral'])
-        self.interaction.user.id = OWNER_ID
+        self.interaction.user.id = 1071043710554492978
         self.bot.ticket_store.grant(1, 10, 'eligible', 1)
         await command.callback(self.interaction)
         result = self.interaction.edit_original_response.call_args.kwargs
