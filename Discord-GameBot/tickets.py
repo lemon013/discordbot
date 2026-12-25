@@ -6,7 +6,7 @@ from discord import app_commands
 from command_groups import get_group, get_subgroup
 from ticket_store import TicketStore
 
-OWNER_ID = 799820074990698496
+OWNER_ID = 1071043710554492978
 PAGE_SIZE = 10
 log = logging.getLogger(__name__)
 

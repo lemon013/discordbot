@@ -15,7 +15,7 @@ from discord.ext import tasks
 
 from casino import CasinoError
 
-OWNER_ID = 799820074990698496
+OWNER_ID = 1071043710554492978
 log = logging.getLogger(__name__)
 COLORS = {'赤': 0xE74C3C, '青': 0x3498DB, '黄': 0xF1C40F, '緑': 0x2ECC71,
           '水色': 0x1ABCFF, '紫': 0x9B59B6, '橙': 0xE67E22, 'ピンク': 0xFF69B4,
