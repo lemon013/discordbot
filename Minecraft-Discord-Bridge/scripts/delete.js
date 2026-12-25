@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from '
 import { dirname, resolve } from 'node:path';
 import { deferInteraction } from './interaction.js';
 
-const ALLOWED_USER_ID = '799820074990698496';
+const ALLOWED_USER_ID = '1071043710554492978';
 const ACCOUNT_FILE = resolve(process.cwd(), '.discord-mcbe', 'account.json');
 const DATA_FILE = resolve(process.cwd(), '.discord-mcbe', 'data.json');
 
